@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Unified Health Platform</title>
+    <link rel="stylesheet" href="~/_content/Shared.Ui/css/site.css" />
+    <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+</head>
+<body>
+    <header class="app-header">
+        <div class="brand">Unified Health Platform</div>
+        <nav class="app-nav">
+            <a href="#" hx-get="/"          hx-target="#main-content" hx-swap="innerHTML">Home</a>
+            <a href="#" hx-get="/dashboard" hx-target="#main-content" hx-swap="innerHTML">Dashboard</a>
+            <a href="#" hx-get="/clinical" hx-target="#main-content" hx-swap="innerHTML">Clinical</a>
+            <a href="#" hx-get="/billing"  hx-target="#main-content" hx-swap="innerHTML">Billing</a>
+            <a href="#" hx-get="/medical"  hx-target="#main-content" hx-swap="innerHTML">Medical</a>
+            <!-- A legacy app, shown in an iframe inside the shell (see CoreWeb EmbedController) -->
+            <a href="#" hx-get="/embed?src=/legacy/orders" hx-target="#main-content" hx-swap="innerHTML">Legacy Orders</a>
+        </nav>
+        <!-- Live (SSE) status + unread count. app.js keeps data-state up to date. -->
+        <a href="#" id="live-status" class="live-status" data-state="off"
+           hx-get="/live" hx-target="#main-content" hx-swap="innerHTML"><span class="dot"></span>Live<span class="count" hidden></span></a>
+    </header>
+    <div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+    <!-- Only THIS element is ever replaced. Header + menu stay put. -->
+    <main id="main-content">
+        @RenderBody()
+    </main>
+
+    <script src="~/_content/Shared.Ui/js/app.js"></script>
+</body>
+</html>

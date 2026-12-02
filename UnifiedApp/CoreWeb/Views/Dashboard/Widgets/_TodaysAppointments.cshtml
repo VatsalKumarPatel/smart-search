@@ -1,0 +1,23 @@
+@model List<AppointmentSummary>
+<article class="widget" data-page-script="/js/widgets/widget-appointments.js">
+    <div class="widget-header">
+        <h2>Today's Appointments</h2>
+        <div class="widget-actions">
+            <button type="button" class="btn-sm sort-time">Sort by time &darr;</button>
+        </div>
+    </div>
+    <table class="grid">
+        <thead><tr><th>Time</th><th>Patient</th><th>Clinician</th></tr></thead>
+        <tbody>
+            @foreach (var a in Model)
+            {
+                <tr data-time="@a.Time">
+                    <td>@a.Time</td>
+                    <td>@a.Patient</td>
+                    <td>@a.Clinician</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Own JS: toggles row order by time, ascending/descending.</div>
+</article>

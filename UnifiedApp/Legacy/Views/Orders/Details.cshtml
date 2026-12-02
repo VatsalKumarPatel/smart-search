@@ -1,0 +1,21 @@
+@model Order
+@{ ViewData["Title"] = $"Order {Model.Id}"; }
+<h2>Order #@Model.Id</h2>
+@if (ViewData["Saved"] is true)
+{
+    <div class="legacy-ok">Order saved.</div>
+}
+<table class="legacy-table">
+    <tr><th>Patient</th><td>@Model.Patient</td></tr>
+    <tr><th>Item</th><td>@Model.Item</td></tr>
+    <tr><th>Quantity</th><td>@Model.Quantity</td></tr>
+    <tr><th>Status</th><td>@Model.Status</td></tr>
+    <tr><th>Ordered on</th><td>@Model.OrderedOn.ToString("dd-MMM-yyyy")</td></tr>
+</table>
+<p>
+    <a asp-action="Edit" asp-route-id="@Model.Id">Edit</a> |
+    <a asp-action="Index">Back to list</a> |
+    @* Inside the shell, this asks the PARENT to open a normal shell screen (postMessage).
+       Opened on its own, it is an ordinary link to the shell's home page. *@
+    <a href="/" data-shell-nav="/clinical/patients">Open patients in Clinical &raquo;</a>
+</p>

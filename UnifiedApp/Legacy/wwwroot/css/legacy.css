@@ -1,0 +1,21 @@
+/* Deliberately "old" styling: this app does not share the shell's look. */
+body { font-family: Verdana, Tahoma, sans-serif; font-size: 12px; margin: 0; background: #eef1f5; color: #222; }
+.legacy-banner { background: #1f3b73; color: #fff; font-weight: bold; padding: 10px 14px; letter-spacing: 1px; }
+.legacy-nav { background: #d6dde8; padding: 6px 14px; border-bottom: 1px solid #9aa7bb; }
+.legacy-nav a, .legacy-body a { color: #1f3b73; }
+.legacy-body { padding: 12px 14px; }
+.legacy-footer { padding: 8px 14px; color: #666; font-size: 11px; border-top: 1px solid #c5ccd8; }
+h2 { font-size: 16px; color: #1f3b73; margin: 4px 0 10px; }
+h3 { font-size: 13px; margin: 16px 0 6px; }
+.legacy-table { border-collapse: collapse; background: #fff; min-width: 420px; }
+.legacy-table th, .legacy-table td { border: 1px solid #9aa7bb; padding: 4px 8px; text-align: left; }
+.legacy-table th { background: #e3e8f0; }
+.legacy-filter { margin-bottom: 8px; }
+.legacy-note { color: #555; font-size: 11px; }
+.legacy-ok { background: #dff0d8; border: 1px solid #8bc48a; padding: 6px 10px; margin-bottom: 8px; }
+.legacy-error { color: #a00; }
+
+/* Inside the shell's iframe the shell already has a header, so hide ours. body margin is 0,
+   so the body height is exactly the content height (used for auto-resize). */
+html.embedded .legacy-banner, html.embedded .legacy-footer { display: none; }
+html.embedded body { background: #fff; }

@@ -1,0 +1,25 @@
+@model List<InventoryItem>
+<article class="widget" data-page-script="/js/widgets/widget-inventory.js">
+    <div class="widget-header">
+        <h2>Inventory / Supplies</h2>
+    </div>
+    <form class="add-form" id="add-inventory"
+          hx-post="/dashboard/createinventoryitem"
+          hx-target="#inventory-rows"
+          hx-swap="beforeend">
+        <input name="name" placeholder="Item name" required />
+        <input name="quantity" type="number" min="0" placeholder="Qty" style="width:70px" required />
+        <input name="reorderLevel" type="number" min="0" placeholder="Reorder at" style="width:90px" required />
+        <button type="submit" class="btn-sm">Add</button>
+    </form>
+    <table class="grid">
+        <thead><tr><th>Item</th><th>Qty</th><th>Reorder At</th><th></th></tr></thead>
+        <tbody id="inventory-rows">
+            @foreach (var i in Model)
+            {
+                @await Html.PartialAsync("_InventoryRow", i)
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Full CRUD, plus a client-side low-stock flag that re-checks after every edit.</div>
+</article>

@@ -1,0 +1,22 @@
+@model Order
+@{ ViewData["Title"] = $"Edit order {Model.Id}"; }
+<h2>Edit order #@Model.Id</h2>
+<div asp-validation-summary="All" class="legacy-error"></div>
+<form method="post" asp-action="Edit" asp-route-id="@Model.Id">
+    <table class="legacy-table">
+        <tr><th>Patient</th><td>@Model.Patient</td></tr>
+        <tr><th>Item</th><td>@Model.Item</td></tr>
+        <tr><th>Quantity</th><td><input type="number" name="quantity" min="1" max="99" value="@Model.Quantity" /></td></tr>
+        <tr><th>Status</th>
+            <td>
+                <select name="status">
+                    @foreach (var s in OrderStore.Statuses)
+                    {
+                        <option value="@s" selected="@(s == Model.Status)">@s</option>
+                    }
+                </select>
+            </td>
+        </tr>
+    </table>
+    <p><input type="submit" value="Save" /> <a asp-action="Details" asp-route-id="@Model.Id">Cancel</a></p>
+</form>

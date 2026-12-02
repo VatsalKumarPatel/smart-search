@@ -1,0 +1,11 @@
+@{ ViewData["Title"] = "Billing"; }
+<section class="screen">
+    <h1>Billing</h1>
+    <div class="tag">Served by the Billing project</div>
+    <p>A separate app again &mdash; but the same shell, same URL, no reload.</p>
+    <div class="sublinks">
+        <a href="#" hx-get="/billing/invoices" hx-target="#main-content" hx-swap="innerHTML">Invoices</a>
+        <!-- Any link, not just the menu, can open a legacy page in the iframe host -->
+        <a href="#" hx-get="/embed?src=/legacy/orders/details/1002" hx-target="#main-content" hx-swap="innerHTML">Legacy order #1002 (iframe)</a>
+    </div>
+</section>

@@ -1,0 +1,12 @@
+@{
+    ViewData["Title"] = "Legacy";
+    var src = (string)ViewData["Src"]!;
+}
+<section class="screen embed-screen" data-page-script="/js/pages/legacy-frame.js">
+    <div class="embed-head">
+        <h1 data-legacy-title>Legacy application</h1>
+        <a class="btn-sm" href="@src" target="_blank" rel="noopener">Open on its own &#8599;</a>
+    </div>
+    <div class="tag">Served by the Legacy project, shown in an iframe through the same gateway</div>
+    <iframe class="legacy-frame" src="@src" title="Legacy application"></iframe>
+</section>

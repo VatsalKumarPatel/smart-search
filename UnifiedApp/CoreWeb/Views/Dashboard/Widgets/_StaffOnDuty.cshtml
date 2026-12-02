@@ -1,0 +1,29 @@
+@model List<StaffMember>
+<article class="widget" data-page-script="/js/widgets/widget-staff.js">
+    <div class="widget-header">
+        <h2>Staff On Duty</h2>
+    </div>
+    <form class="add-form" id="add-staff"
+          hx-post="/dashboard/createstaff"
+          hx-target="#staff-rows"
+          hx-swap="beforeend">
+        <input name="name" placeholder="Name" required />
+        <input name="role" placeholder="Role" />
+        <select name="shift">
+            <option>Morning</option>
+            <option>Evening</option>
+            <option>Night</option>
+        </select>
+        <button type="submit" class="btn-sm">Add</button>
+    </form>
+    <table class="grid">
+        <thead><tr><th>Name</th><th>Role</th><th>Shift</th><th></th></tr></thead>
+        <tbody id="staff-rows">
+            @foreach (var s in Model)
+            {
+                @await Html.PartialAsync("_StaffRow", s)
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Full CRUD &mdash; add/edit/delete round-trips through DashboardController.</div>
+</article>
