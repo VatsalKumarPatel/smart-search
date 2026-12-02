@@ -1,0 +1,11 @@
+@model Patient
+<tr id="patient-@Model.Id" data-name="@Model.Name">
+    <td>@Model.Id</td>
+    <td>@Model.Name</td>
+    <td><span class="badge @(Model.Status == "Active" ? "on" : "off")">@Model.Status</span></td>
+    <td class="row-actions">
+        <a hx-get="/clinical/editpatient/@Model.Id" hx-target="#patient-@Model.Id" hx-swap="outerHTML">Edit</a>
+        <a hx-delete="/clinical/deletepatient/@Model.Id" hx-target="#patient-@Model.Id" hx-swap="outerHTML"
+           hx-confirm="Delete @Model.Name?">Delete</a>
+    </td>
+</tr>

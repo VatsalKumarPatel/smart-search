@@ -1,0 +1,37 @@
+@model IEnumerable<Patient>
+@{ ViewData["Title"] = "Patients"; }
+<section class="screen" data-page-script="/clinical/js/pages/patient-list.js">
+    <h1>Patients</h1>
+    <div class="tag">Clinical &rsaquo; Patients &mdash; in-memory CRUD</div>
+
+    <div class="toolbar">
+        <input id="patient-search" type="search" placeholder="Filter by name (this box is powered by patient-list.js)…" />
+    </div>
+
+    <form class="add-form" id="add-patient"
+          hx-post="/clinical/createpatient"
+          hx-target="#patient-rows"
+          hx-swap="beforeend">
+        <input name="name" placeholder="New patient name" required />
+        <select name="status">
+            <option>Active</option>
+            <option>Discharged</option>
+        </select>
+        <button type="submit">Add patient</button>
+    </form>
+
+    <table class="grid">
+        <thead>
+            <tr><th>ID</th><th>Name</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody id="patient-rows">
+            @foreach (var p in Model)
+            {
+                @await Html.PartialAsync("_PatientRow", p)
+            }
+        </tbody>
+    </table>
+
+    <div class="hint">The search box, and clearing the add-form after a successful save, are handled by
+        this page's own script. Navigate away and the script's listeners are cleaned up.</div>
+</section>

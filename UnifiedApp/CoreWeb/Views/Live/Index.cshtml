@@ -1,0 +1,32 @@
+@{ ViewData["Title"] = "Live"; }
+<section class="screen" data-page-script="/js/pages/live-feed.js">
+    <h1>Live notifications</h1>
+    <div class="tag">Server-Sent Events from CoreWeb, through the gateway &middot; one connection per tab, opened by the shell</div>
+    <p>Publish a message and every open tab gets it at once, as a toast and in the table below.
+       This page doesn't open its own connection. It listens to the one the shell keeps open,
+       so the stream survives as you move between screens.</p>
+
+    <form class="add-form" id="publish-form">
+        <select name="type">
+            <option value="info">Info</option>
+            <option value="warn">Warning</option>
+        </select>
+        <input name="title" placeholder="Title" maxlength="120" required />
+        <input name="body" placeholder="Message (optional)" maxlength="500" />
+        <button type="submit">Publish to everyone</button>
+    </form>
+
+    <div class="summary">
+        Connection: <strong id="live-conn">&hellip;</strong>
+        &middot; Open connections on this CoreWeb server: <strong id="live-count">&hellip;</strong>
+    </div>
+
+    <table class="grid" style="margin-top:14px">
+        <thead><tr><th>#</th><th>Time</th><th>Type</th><th>Title</th><th>Message</th></tr></thead>
+        <tbody id="live-rows"></tbody>
+    </table>
+
+    <div class="hint">Try it: open a second tab and publish from one of them. Or leave this tab idle for
+        more than 100 seconds (YARP's default idle timeout). The 15-second heartbeat keeps the
+        connection open, and the dot in the header stays green.</div>
+</section>

@@ -1,0 +1,20 @@
+@{
+    ViewData["Title"] = "Home";
+    string H(string name) => Context.Request.Headers.TryGetValue(name, out var v) ? v.ToString() : "(not sent)";
+}
+<h2>Welcome</h2>
+<p>This is a separate, older application. It has its own look, full-page navigation and
+   classic form posts. The shell shows it in an iframe.</p>
+<p><a asp-controller="Orders" asp-action="Index">View orders &raquo;</a></p>
+
+<h3>What this app receives behind the gateway</h3>
+<table class="legacy-table">
+    <tr><th>Host header</th><td>@Context.Request.Host</td></tr>
+    <tr><th>PathBase</th><td>@Context.Request.PathBase</td></tr>
+    <tr><th>X-Forwarded-For</th><td>@H("X-Forwarded-For")</td></tr>
+    <tr><th>X-Forwarded-Proto</th><td>@H("X-Forwarded-Proto")</td></tr>
+    <tr><th>X-Forwarded-Host</th><td>@H("X-Forwarded-Host")</td></tr>
+    <tr><th>Visits (cookie)</th><td>@ViewData["Visits"]</td></tr>
+</table>
+<p class="legacy-note">Through the gateway, Host should be <b>localhost:5000</b>, not the internal
+   localhost:5005. The visit counter going up shows cookies work inside the iframe.</p>

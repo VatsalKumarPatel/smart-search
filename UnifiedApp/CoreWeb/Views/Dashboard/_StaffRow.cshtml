@@ -1,0 +1,11 @@
+@model StaffMember
+<tr id="staff-@Model.Id">
+    <td>@Model.Name</td>
+    <td>@Model.Role</td>
+    <td>@Model.Shift</td>
+    <td class="row-actions">
+        <a hx-get="/dashboard/editstaff/@Model.Id" hx-target="#staff-@Model.Id" hx-swap="outerHTML">Edit</a>
+        <a hx-delete="/dashboard/deletestaff/@Model.Id" hx-target="#staff-@Model.Id" hx-swap="outerHTML"
+           hx-confirm="Remove @Model.Name?">Delete</a>
+    </td>
+</tr>

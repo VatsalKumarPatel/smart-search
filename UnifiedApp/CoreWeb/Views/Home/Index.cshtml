@@ -1,0 +1,16 @@
+@{ ViewData["Title"] = "Home"; }
+<section class="screen">
+    <h1>Welcome</h1>
+    <div class="tag">Served by the CoreWeb project</div>
+    <p>Four separate apps behind one gateway, presented as a single product. Try:</p>
+    <div class="sublinks">
+        <a href="#" hx-get="/dashboard" hx-target="#main-content" hx-swap="innerHTML">Dashboard (10 widgets)</a>
+        <a href="#" hx-get="/clinical/patients" hx-target="#main-content" hx-swap="innerHTML">Patients CRUD</a>
+        <a href="#" hx-get="/billing/invoices"  hx-target="#main-content" hx-swap="innerHTML">Invoices</a>
+        <a href="#" hx-get="/medical/records"   hx-target="#main-content" hx-swap="innerHTML">Records</a>
+        <a href="#" hx-get="/live"              hx-target="#main-content" hx-swap="innerHTML">Live notifications (SSE)</a>
+        <a href="#" hx-get="/embed?src=/legacy/" hx-target="#main-content" hx-swap="innerHTML">Legacy app (iframe)</a>
+    </div>
+    <div class="hint">Open the browser console: each page mounts and unmounts its own script as you navigate.
+        The address bar stays put, nothing reloads, and Back / Forward still work.</div>
+</section>

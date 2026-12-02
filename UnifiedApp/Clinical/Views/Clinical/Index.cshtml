@@ -1,0 +1,11 @@
+@{ ViewData["Title"] = "Clinical"; }
+<section class="screen">
+    <h1>Clinical</h1>
+    <div class="tag">Served by the Clinical project</div>
+    <p>Pick a screen. Each one loads its own JavaScript on demand &mdash; open the browser
+       console and watch the <code>mount</code> / <code>unmount</code> messages as you move around.</p>
+    <div class="sublinks">
+        <a href="#" hx-get="/clinical/patients"     hx-target="#main-content" hx-swap="innerHTML">Patients (CRUD)</a>
+        <a href="#" hx-get="/clinical/appointments" hx-target="#main-content" hx-swap="innerHTML">Appointments</a>
+    </div>
+</section>

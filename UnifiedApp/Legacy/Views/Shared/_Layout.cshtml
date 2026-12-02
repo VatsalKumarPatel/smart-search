@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>@ViewData["Title"] - Legacy Orders</title>
+    <link rel="stylesheet" href="~/css/legacy.css" />
+    @* Loaded in <head> so "embedded" mode applies before first paint (no flash of the banner). *@
+    <script src="~/js/legacy-embed.js"></script>
+</head>
+<body>
+    <div class="legacy-banner">LEGACY ORDER MANAGEMENT SYSTEM &nbsp;v2.3</div>
+    <div class="legacy-nav">
+        <a href="~/">Home</a> |
+        <a asp-controller="Orders" asp-action="Index">Orders</a>
+    </div>
+    <div class="legacy-body">
+        @RenderBody()
+    </div>
+    <div class="legacy-footer">&copy; Legacy Systems &middot; served by the Legacy project</div>
+</body>
+</html>

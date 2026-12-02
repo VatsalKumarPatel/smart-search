@@ -1,0 +1,34 @@
+@model IEnumerable<Invoice>
+@{ ViewData["Title"] = "Invoices"; }
+<section class="screen" data-page-script="/billing/js/pages/billing-invoices.js">
+    <h1>Invoices</h1>
+    <div class="tag">Billing &rsaquo; Invoices</div>
+
+    <div class="filter-row">
+        <label for="status-filter">Status</label>
+        <select id="status-filter">
+            <option value="">All</option>
+            <option value="Paid">Paid</option>
+            <option value="Unpaid">Unpaid</option>
+        </select>
+    </div>
+
+    <table class="grid">
+        <thead><tr><th>Invoice #</th><th>Client</th><th>Status</th><th>Amount</th></tr></thead>
+        <tbody id="invoice-rows">
+            @foreach (var inv in Model)
+            {
+                <tr data-status="@inv.Status" data-amount="@inv.Amount">
+                    <td>@inv.Id</td>
+                    <td>@inv.Client</td>
+                    <td><span class="badge @(inv.Status == "Paid" ? "on" : "warn")">@inv.Status</span></td>
+                    <td>&#8377;@inv.Amount.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="summary">Shown total: &#8377;<strong id="invoice-total">0</strong></div>
+    <div class="hint">The status filter and the live total are this page's own script
+        (<code>billing-invoices.js</code>) &mdash; a completely different file from the Patients page.</div>
+</section>

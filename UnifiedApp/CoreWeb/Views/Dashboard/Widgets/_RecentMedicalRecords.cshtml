@@ -1,0 +1,24 @@
+@model List<RecordSummary>
+<article class="widget" data-page-script="/js/widgets/widget-records-export.js">
+    <div class="widget-header">
+        <h2>Recent Medical Records</h2>
+        <div class="widget-actions">
+            <button type="button" class="btn-sm export-btn">Export CSV</button>
+        </div>
+    </div>
+    <table class="grid">
+        <thead><tr><th>Record #</th><th>Patient</th><th>Type</th><th>Date</th></tr></thead>
+        <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td>@r.RecordId</td>
+                    <td>@r.Patient</td>
+                    <td>@r.Type</td>
+                    <td>@r.RecordDate</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Own JS: same export technique, a completely separate module.</div>
+</article>

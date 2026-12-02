@@ -1,0 +1,16 @@
+@model Patient
+<tr id="patient-@Model.Id">
+    <td>@Model.Id</td>
+    <td><input name="name" value="@Model.Name" /></td>
+    <td>
+        <select name="status">
+            <option value="Active">Active</option>
+            <option value="Discharged">Discharged</option>
+        </select>
+    </td>
+    <td class="row-actions">
+        <a hx-post="/clinical/updatepatient/@Model.Id" hx-include="closest tr"
+           hx-target="#patient-@Model.Id" hx-swap="outerHTML">Save</a>
+        <a hx-get="/clinical/patientrow/@Model.Id" hx-target="#patient-@Model.Id" hx-swap="outerHTML">Cancel</a>
+    </td>
+</tr>

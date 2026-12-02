@@ -1,0 +1,26 @@
+@model List<Order>
+@{ ViewData["Title"] = "Orders"; var status = ViewData["Status"] as string; }
+<h2>Orders</h2>
+<form method="get" asp-action="Index" class="legacy-filter">
+    Status:
+    <select name="status">
+        <option value="">(all)</option>
+        @foreach (var s in OrderStore.Statuses)
+        {
+            <option value="@s" selected="@(s == status)">@s</option>
+        }
+    </select>
+    <input type="submit" value="Filter" />
+</form>
+<table class="legacy-table">
+    <tr><th>Order #</th><th>Patient</th><th>Item</th><th>Qty</th><th>Status</th><th>Ordered</th><th></th></tr>
+    @foreach (var o in Model)
+    {
+        <tr>
+            <td>@o.Id</td><td>@o.Patient</td><td>@o.Item</td><td>@o.Quantity</td>
+            <td>@o.Status</td><td>@o.OrderedOn.ToString("dd-MMM-yyyy")</td>
+            <td><a asp-action="Details" asp-route-id="@o.Id">Details</a></td>
+        </tr>
+    }
+</table>
+<p class="legacy-note">@Model.Count order(s).</p>
