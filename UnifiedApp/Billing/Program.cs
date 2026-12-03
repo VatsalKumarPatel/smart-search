@@ -1,8 +1,11 @@
+using Shared.Ui.Hosting;
+
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls("http://localhost:5003");
+builder.WebHost.UseUrls("http://localhost:5003");   // localhost only: reached through the Gateway, never directly
 builder.Services.AddControllersWithViews();
 
 var app = builder.Build();
+app.UseGatewayForwardedHeaders();   // real scheme, host and client IP from the Gateway
 app.UsePathBase("/billing");   // this app lives behind /billing at the gateway
 app.UseStaticFiles();
 app.MapControllerRoute(

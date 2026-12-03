@@ -1,4 +1,5 @@
 using CoreWeb.Realtime;
+using Shared.Ui.Hosting;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls("http://localhost:5001");   // internal port; users never see this
@@ -9,6 +10,7 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddSingleton<INotificationBus, InMemoryNotificationBus>();
 
 var app = builder.Build();
+app.UseGatewayForwardedHeaders();   // real scheme, host and client IP from the Gateway
 app.UseStaticFiles();   // serves the RCL assets (/_content/Shared.Ui/...)
 app.MapSse();           // /sse/notifications, /sse/publish, /sse/stats
 app.MapControllerRoute("default", "{controller=Home}/{action=Index}/{id?}");
