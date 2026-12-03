@@ -7,7 +7,7 @@ one product behind a single gateway. One solution, six projects. In-memory data 
 
 | Project    | Role                                                | Internal port |
 |------------|-----------------------------------------------------|---------------|
-| Gateway    | YARP reverse proxy — the ONLY public entry point    | 5000          |
+| Gateway    | YARP reverse proxy — the ONLY public entry point    | 5100          |
 | CoreWeb    | Serves the shell at `/` and the Home page           | 5001          |
 | Clinical   | `/clinical` — Index, Patients (CRUD), Appointments  | 5002          |
 | Billing    | `/billing`  — Index, Invoices (filter + live total) | 5003          |
@@ -15,7 +15,7 @@ one product behind a single gateway. One solution, six projects. In-memory data 
 | Legacy     | `/legacy`   — stand-in legacy app, shown in an iframe | 5005        |
 | Shared.Ui  | Razor Class Library: one `_Layout`, menu, css, js   | (library)     |
 
-Users only ever visit **http://localhost:5000**.
+Users only ever visit **http://localhost:5100**.
 
 ## Run it (needs the .NET 8 SDK)
 
@@ -28,7 +28,7 @@ Six terminals from the solution folder:
     dotnet run --project Legacy
     dotnet run --project Gateway
 
-Open **http://localhost:5000**. Open the browser console to watch each page's script
+Open **http://localhost:5100**. Open the browser console to watch each page's script
 mount and unmount as you move around.
 
 ## What this POC demonstrates
@@ -88,9 +88,45 @@ mount and unmount as you move around.
   The host side is `CoreWeb/wwwroot/js/pages/legacy-frame.js`.
 - The legacy edit form posts back and then redirects using an **absolute URL built from the Host
   header**, like many old apps. The gateway's `legacy` route forwards the original host
-  (`RequestHeaderOriginalHost`), so the redirect stays on `localhost:5000`.
+  (`RequestHeaderOriginalHost`), so the redirect stays on `localhost:5100`.
 - Known iframe trade-off: links clicked *inside* the iframe add browser history entries, so Back
   steps back inside the iframe first.
+
+## Production: one public URL (e.g. myapp.com)
+
+```
+myapp.com → Akamai → load balancer → Gateway :5100 (each server) → apps on localhost:5001–5005
+```
+
+Only the **Gateway** gets the public address. The apps never need to know it: they listen on
+`localhost` only and are reached through the Gateway on the same server. Every server runs
+the same configuration.
+
+**Gateway** (`Gateway/appsettings.Production.json`, loaded when `ASPNETCORE_ENVIRONMENT` is
+Production, the default). Replace the marked values:
+- `Urls`: `http://0.0.0.0:5100`, so the load balancer (another machine) can reach it.
+  To override it, use the `URLS` environment variable or a `--urls` argument. `ASPNETCORE_URLS`
+  does **not** override it, because appsettings files take precedence.
+- `AllowedHosts`: `myapp.com`. Other Host headers get 400. If the load balancer's health probe,
+  or the load balancer itself, sends a different Host (often the server's IP), add it too, or
+  the probe fails.
+- `ForwardedHeaders:KnownProxies` / `KnownNetworks`: your load balancer's IPs or subnets. Only
+  they may set `X-Forwarded-For/Proto/Host`. The Gateway then sees `https`, `myapp.com` and the
+  real client IP, and passes them on. YARP replaces incoming `X-Forwarded-*` headers, so
+  without this every app would be told `http`.
+- `ForwardLimit`: 1 = the client IP the load balancer reports. If it only reports Akamai's edge
+  IP, trust Akamai's ranges and use 2.
+- YARP's per-request logging is set to `Warning` (`Logging:LogLevel:Yarp`). At Information it
+  costs more than the proxying itself.
+
+**Apps:** CoreWeb, Clinical, Billing and Medical call `app.UseGatewayForwardedHeaders()`
+(`Shared.Ui/Hosting`), which trusts `X-Forwarded-*` from loopback only, so `Request.Scheme`,
+`Request.Host` and the client IP are the public ones. **Legacy** deliberately has no such
+middleware, like a real old app: the Gateway forwards the original Host
+(`RequestHeaderOriginalHost`), and its one absolute redirect reads `X-Forwarded-Proto` itself.
+
+**Still needs the public URL written down elsewhere:** login (OIDC) redirect URIs, absolute
+links in emails or PDFs, and the Akamai and load balancer host rules.
 
 ## The one thing to get right
 Each module calls `app.UsePathBase("/clinical")` (etc.) so its routes line up behind the

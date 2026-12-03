@@ -16,5 +16,7 @@
     <tr><th>X-Forwarded-Host</th><td>@H("X-Forwarded-Host")</td></tr>
     <tr><th>Visits (cookie)</th><td>@ViewData["Visits"]</td></tr>
 </table>
-<p class="legacy-note">Through the gateway, Host should be <b>localhost:5000</b>, not the internal
-   localhost:5005. The visit counter going up shows cookies work inside the iframe.</p>
+<p class="legacy-note">Through the gateway, Host should be the public address (<b>localhost:5100</b>
+   locally, <b>myapp.com</b> in production), not the internal localhost:5005. In production,
+   X-Forwarded-Proto should say <b>https</b>. The visit counter going up shows cookies work
+   inside the iframe.</p>

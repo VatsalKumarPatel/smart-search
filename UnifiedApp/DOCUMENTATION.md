@@ -15,7 +15,7 @@ intentionally minimal, built to demonstrate the *integration pattern*, not a rea
 
 ```
 UnifiedApp.sln
-├── Gateway/          YARP reverse proxy — the only public entry point (port 5000)
+├── Gateway/          YARP reverse proxy — the only public entry point (port 5100)
 ├── CoreWeb/           Home shell app (port 5001)
 ├── Clinical/          Clinical module — Patients (CRUD), Appointments (port 5002)
 ├── Billing/           Billing module — Invoices (port 5003)
@@ -30,7 +30,7 @@ by the four content apps via `<ProjectReference>`; it is not referenced by `Gate
 
 | Project    | Kind                  | Port | Routes it owns                                   |
 |------------|-----------------------|------|---------------------------------------------------|
-| Gateway    | YARP reverse proxy    | 5000 | `/`, `/clinical/*`, `/billing/*`, `/medical/*`     |
+| Gateway    | YARP reverse proxy    | 5100 | `/`, `/clinical/*`, `/billing/*`, `/medical/*`     |
 | CoreWeb    | ASP.NET Core MVC      | 5001 | `/` (Home/Index)                                   |
 | Clinical   | ASP.NET Core MVC      | 5002 | `/clinical`, `/clinical/patients`, `/clinical/appointments` + CRUD actions |
 | Billing    | ASP.NET Core MVC      | 5003 | `/billing`, `/billing/invoices`                    |
@@ -40,7 +40,7 @@ by the four content apps via `<ProjectReference>`; it is not referenced by `Gate
 ## 3. Request Flow
 
 ```
-Browser ──> http://localhost:5000 (Gateway, YARP)
+Browser ──> http://localhost:5100 (Gateway, YARP)
               │
               ├─ Path starts with /clinical/**  ──> http://localhost:5002 (Clinical)
               ├─ Path starts with /billing/**   ──> http://localhost:5003 (Billing)
@@ -188,7 +188,7 @@ dotnet run --project Medical
 dotnet run --project Gateway
 ```
 
-Only `http://localhost:5000` (Gateway) is meant to be visited directly.
+Only `http://localhost:5100` (Gateway) is meant to be visited directly.
 
 ## 9. What Each Piece Is Responsible For (Quick Reference)
 
@@ -223,7 +223,8 @@ functional changes, since this is a proof of concept and its functional scope is
   launch profile / compose file would turn that into one command and remove the chance of
   forgetting to start one of the five processes.
 - **Ports and downstream addresses are hardcoded in two unsynchronized places.** Each
-  app hardcodes its own port via `UseUrls("http://localhost:500x")` in `Program.cs`, and
+  app hardcodes its own port via `UseUrls("http://localhost:500x")` in `Program.cs` (the
+  Gateway's own address now comes from configuration, see the README's Production section), and
   `Gateway/appsettings.json` hardcodes the same numbers again in the cluster destinations.
   Nothing fails loudly if these drift out of sync — the gateway just returns connection
   errors for that one module.

@@ -46,10 +46,14 @@ public class OrdersController : Controller
         // proxy that host would be the internal one (localhost:5005), and the browser would
         // leave the gateway. The gateway's "legacy" route forwards the ORIGINAL host
         // (RequestHeaderOriginalHost), so this resolves to the public address.
-        // Production: TLS ends at Akamai or the load balancer, so Request.Scheme here is "http".
-        // Have the legacy app honour X-Forwarded-Proto, or use relative redirects, or the browser
-        // gets an http:// redirect from an https:// page.
-        var url = $"{Request.Scheme}://{Request.Host}{Request.PathBase}/orders/details/{id}?saved=true";
+        // The scheme needs the same care: TLS ends at Akamai or the load balancer, so this app
+        // sees plain "http". This app deliberately has no forwarded-headers middleware (old apps
+        // usually can't add it), so it reads the Gateway's X-Forwarded-Proto itself: the
+        // one-line fix a real legacy app needs. Without it, an https:// page redirects to
+        // http://. Relative redirects avoid the problem entirely.
+        var proto = Request.Headers["X-Forwarded-Proto"].ToString().Split(',')[0].Trim();
+        var scheme = proto is "http" or "https" ? proto : Request.Scheme;
+        var url = $"{scheme}://{Request.Host}{Request.PathBase}/orders/details/{id}?saved=true";
         return Redirect(url);
     }
 }
