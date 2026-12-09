@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kendo grid skeleton wave demo</title>
+<style>
+:root{
+  --bg:#f4f7fa; --card:#ffffff; --ink:#34475a; --muted:#7a8a9a; --line:#e3e9ef;
+  --sk-base:#e8eef4; --sk-sage:#cde6dc; --sk-teal:#c4e4e6; --sk-sky:#cfe0f5; --sk-lav:#c9b8f0;
+  --sk-dur:3.6s;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#141a21;--card:#1c242d;--ink:#dbe5ee;--muted:#8fa1b2;--line:#2a3541;
+    --sk-base:#26313c;--sk-sage:#2f4a45;--sk-teal:#2d4a50;--sk-sky:#2f435e;--sk-lav:#3d3856}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+.bar h1{font-size:16px;margin:0 8px 0 0;font-weight:600}
+.bar button{border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:7px 12px;border-radius:8px;font:inherit;cursor:pointer}
+.bar button:hover{border-color:var(--sk-sky);background:var(--sk-base)}
+.bar button.primary{background:#5b8fb9;border-color:#5b8fb9;color:#fff}
+.bar label{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.bar input[type=range]{width:110px}
+.count{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+</style>
+<div class="bar">
+  <h1>Skeleton wave demo</h1>
+  <button class="primary" id="add">+ Add grid</button>
+  <button id="addRow">+ Add row of 3</button>
+  <button id="remove">− Remove last</button>
+  <button id="reset">Reset to 3</button>
+  <label>Wave duration <input type="range" id="dur" min="1.5" max="7" step="0.1" value="3.6"><span id="durv">3.6s</span></label>
+  <label>Angle ° <input type="number" id="ang" value="45" step="5" style="width:70px"><span id="angv">45°</span></label>
+  <span class="count"><span id="n">3</span> / 21 grids</span>
+</div>
+
+<style>
+.wrap{padding:20px;max-width:1500px;margin:0 auto}
+.grids{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+@media (max-width:900px){.grids{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.grids{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.panel .title{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.rowline{display:grid;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.rowline.head{border-top:0;padding-top:0;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.pager{display:flex;justify-content:space-between;align-items:center;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+
+/* ---- the shared wave ---- */
+.sk{
+  display:block;height:12px;border-radius:6px;
+  background-color:var(--sk-base);
+  background-image:repeating-linear-gradient(var(--ang,45deg),
+    var(--sk-base) 0px, var(--sk-sage) calc(var(--P,900px)*.18), var(--sk-teal) calc(var(--P,900px)*.36),
+    var(--sk-sky) calc(var(--P,900px)*.54), var(--sk-lav) calc(var(--P,900px)*.72), var(--sk-base) calc(var(--P,900px)*.9), var(--sk-base) var(--P,900px));
+  /* one wave spanning the whole grids area; each cell is offset by its own x/y position */
+  background-size:var(--tw,2000px) var(--th,1500px);
+  background-repeat:no-repeat;
+  background-position:calc(var(--sk-x,0px)*-1 - var(--P,900px) + var(--shift)*var(--ux,.7)) calc(var(--sk-y,0px)*-1 - var(--P,900px) + var(--shift)*var(--uy,-.7));
+}
+.sk.lg{height:16px;width:40%}
+.sk.pill{height:22px;border-radius:11px}
+.sk.circle{width:22px;height:22px;border-radius:50%}
+.sk.btn{height:26px;width:26px;border-radius:6px}
+/* ONE animation on the container drives every cell, so all grids stay in the same phase and speed */
+@property --shift{syntax:'<length>';inherits:true;initial-value:0px}
+@keyframes sk-wave{from{--shift:0px}to{--shift:var(--P,900px)}}
+.grids{animation:sk-wave var(--sk-dur) linear infinite}
+</style>
+<div class="wrap">
+  <div class="grids" id="grids"></div>
+</div>
+
+<script>
+const MAX = 21, ROWS = 6;
+const host = document.getElementById('grids');
+const nEl = document.getElementById('n');
+const cols = '28px 1.4fr 1fr .8fr 70px'; // checkbox, name, status, date, action
+
+function widths(){ return [55+Math.random()*40, 50+Math.random()*40, 55+Math.random()*30]; }
+
+function makeGrid(i){
+  const p = document.createElement('div');
+  p.className = 'panel';
+  let rows = '';
+  for(let r=0;r<ROWS;r++){
+    const w = widths();
+    rows += `<div class="rowline" style="grid-template-columns:${cols}">
+      <span class="sk circle"></span>
+      <span class="sk" style="width:${w[0]}%"></span>
+      <span class="sk pill" style="width:${w[1]}%"></span>
+      <span class="sk" style="width:${w[2]}%"></span>
+      <span class="sk btn"></span></div>`;
+  }
+  p.innerHTML = `
+    <div class="title"><span class="sk lg"></span><span class="sk btn"></span></div>
+    <div class="rowline head" style="grid-template-columns:${cols}">
+      <span class="sk" style="width:16px;height:16px"></span>
+      <span class="sk" style="width:45%"></span><span class="sk" style="width:40%"></span>
+      <span class="sk" style="width:50%"></span><span></span></div>
+    ${rows}
+    <div class="pager"><span class="sk" style="width:90px"></span>
+      <span style="display:flex;gap:6px"><span class="sk btn"></span><span class="sk btn"></span><span class="sk btn"></span></span></div>`;
+  return p;
+}
+
+// Measure every skeleton's position inside the grids area so one wave spans all grids.
+function measure(){
+  const rb = host.getBoundingClientRect();
+  const P = Math.round(Math.min(Math.max(rb.width*0.8,500),1100));
+  host.style.setProperty('--P', P+'px');
+  host.style.setProperty('--tw', (rb.width+2*P)+'px');
+  host.style.setProperty('--th', (rb.height+2*P)+'px');
+  host.querySelectorAll('.sk').forEach(el=>{
+    const r = el.getBoundingClientRect();
+    el.style.setProperty('--sk-x', (r.left - rb.left)+'px');
+    el.style.setProperty('--sk-y', (r.top - rb.top)+'px');
+  });
+}
+new ResizeObserver(measure).observe(host);
+function sync(){ nEl.textContent = host.children.length; measure(); }
+function add(k=1){
+  for(let i=0;i<k && host.children.length<MAX;i++) host.appendChild(makeGrid(host.children.length));
+  sync();
+}
+function removeLast(){ if(host.lastElementChild){ host.lastElementChild.remove(); sync(); } }
+function reset(){ host.innerHTML=''; add(3); }
+
+document.getElementById('add').onclick = ()=>add(1);
+document.getElementById('addRow').onclick = ()=>add(3);
+document.getElementById('remove').onclick = removeLast;
+document.getElementById('reset').onclick = reset;
+function setAngle(a){
+  if(!isFinite(a)) return;
+  const n = ((a % 360) + 360) % 360, rad = n*Math.PI/180;
+  host.style.setProperty('--ang', n+'deg');
+  host.style.setProperty('--ux', Math.sin(rad).toFixed(4));
+  host.style.setProperty('--uy', (-Math.cos(rad)).toFixed(4));
+  document.getElementById('angv').textContent = n+'°';
+}
+document.getElementById('ang').oninput = e=>setAngle(parseFloat(e.target.value));
+setAngle(45);
+document.getElementById('dur').oninput = e=>{
+  document.documentElement.style.setProperty('--sk-dur', e.target.value+'s');
+  document.getElementById('durv').textContent = e.target.value+'s';
+};
+reset();
+</script>
+</body>
+</html>
