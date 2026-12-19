@@ -312,5 +312,7 @@ Console.WriteLine("\n== multi-part: \"provide me details for last medication for
     }
 }
 
+failures += await ApiPlanTests.RunAsync();
+
 Console.WriteLine(failures == 0 ? "\nALL CHECKS PASSED" : $"\n{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;

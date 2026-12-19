@@ -55,6 +55,9 @@ The AI never writes SQL and never sees data.
 
 See **[docs/dynamic-query.md](docs/dynamic-query.md)** for the design, safety rules, plan language and how to add a domain.
 
+Questions that need several APIs (for example "transactions for vatsal": find the client, then each client's transactions) use an **API plan**:
+see **[docs/api-plan.md](docs/api-plan.md)** and the build steps in **[docs/api-plan-implementation-guide.md](docs/api-plan-implementation-guide.md)**.
+
 ```
 dotnet run --project tests/SmartSearch.Tests     # 72 checks: validator, compiler, parser, multi-part flow (no AWS / SQL Server needed)
 ```
