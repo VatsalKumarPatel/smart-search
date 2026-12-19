@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Search renderer demo</title>
+<link rel="stylesheet" href="renderer.css">
+<style>body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; background: #f6f7f9; }</style>
+</head>
+<body>
+<h1>Smart Search renderer demo</h1>
+<p>Serve this folder over http (ES modules do not load from file://), e.g. <code>npx serve .</code></p>
+<div id="out"></div>
+<script type="module">
+import { createRenderer } from './index.js';
+
+const f = (key, label, value, type = 'Text', extra = {}) => ({ key, label, value, type, ...extra });
+const visit = (id, date, iso, amount, status, tone) => ({
+    entityType: 'Visit', entityId: id, title: 'Vatsal Patel', subtitle: 'MRN 100245', initials: 'VP',
+    fields: [f('date', 'Date', date, 'Date', { sortValue: iso }), f('svc', 'Service', 'Psychiatric eval'), f('amount', 'Billed', amount, 'Number'), f('prov', 'Provider', 'Dr. Shah', 'Person', { showIn: 'Panel, Cards' })],
+    badges: [{ text: status, tone }],
+    primaryLink: { key: 'VisitDetail', label: 'Open visit', url: `/visits/${id}` },
+    secondaryLinks: [{ key: 'ClientChart', label: 'Open chart', url: '/clients/42' }],
+});
+
+const response = {
+    queryId: '00000000-0000-0000-0000-000000000000', query: 'visits and billing for vatsal',
+    interpretedAs: 'Visits and billing for clients matching "vatsal"',
+    sections: [
+        { sectionTitle: 'Recent visits', layout: 'List', availableLayouts: ['List', 'Cards', 'Timeline'], totalCount: 3,
+          columns: [{ key: 'date', label: 'Date', type: 'Date', sortable: true }, { key: 'svc', label: 'Service', type: 'Text', sortable: true }, { key: 'amount', label: 'Billed', type: 'Number', sortable: true }],
+          items: [visit(1, '02-Nov-2026', '2026-11-02', '1,200', 'Completed', 'Success'), visit(2, '10-Jan-2026', '2026-01-10', '300', 'No show', 'Warning'), visit(3, '05-Jun-2026', '2026-06-05', '950', 'Completed', 'Success')] },
+        { sectionTitle: 'Billed by month', layout: 'Chart', availableLayouts: ['Chart', 'List'],
+          chart: { kind: 'Bar', title: 'Billed by month', valueFormat: 'currency', labels: ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                   series: [{ name: 'Billed', values: [820, 1200, 640, 1900, 1450] }, { name: 'Paid', values: [800, 900, 640, 1500, 700] }] },
+          columns: [{ key: 'amount', label: 'Billed', type: 'Number', sortable: true }],
+          items: ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => ({ entityType: 'Month', entityId: i, title: m, fields: [f('amount', 'Billed', '$' + [820, 1200, 640, 1900, 1450][i], 'Number')] })) },
+        { sectionTitle: 'Summary', layout: 'Kpi', availableLayouts: ['Kpi', 'List'],
+          items: [{ entityType: 'Stat', entityId: 1, title: 'Visits (12 mo)', fields: [f('n', 'Count', '14', 'Number')] }, { entityType: 'Stat', entityId: 2, title: 'Outstanding balance', fields: [f('n', 'Amount', '$1,240', 'Number')] }] },
+        { sectionTitle: 'Authorizations', layout: 'List', message: { kind: 'Warning', text: "You don't have access to this information." } },
+    ],
+};
+
+const renderer = createRenderer(document.getElementById('out'));
+renderer.on('linkclick', (e) => { e.link && console.log('link clicked', e.link.key); });
+renderer.render(response);
+</script>
+</body>
+</html>
