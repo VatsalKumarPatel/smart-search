@@ -17,6 +17,7 @@ const DEFAULT_LABELS = {
     name: 'Name', actions: 'Actions', chart: 'Chart', noResults: 'No results found.',
     showing: 'Showing', of: 'of', view: 'View', previous: 'Previous', next: 'Next', page: 'Page',
     didYouMean: 'Did you mean', couldNotShow: 'This result could not be displayed.',
+    refine: 'Refine your search', refineChoose: 'Choose one to continue',
 };
 
 export const builtInViews = [listView, cardsView, panelView, statementsView, timelineView, kpiView, chartView];
@@ -119,7 +120,33 @@ export function createRenderer(container, options = {}) {
             })));
     }
 
+    /**
+     * Too many matches ("transactions for john" matched 12 clients): the message plus a few matches to choose from.
+     * Choosing one raises "refine" with the option. Host: option.pick -> re-run the stored query pinned to it
+     * (no LLM call); otherwise run option.prompt as a new search.
+     */
+    function refineNode(refine, section) {
+        const options = Array.isArray(refine.options) ? refine.options : [];
+        const total = Number(refine.totalMatches) || options.length;
+        const hint = options.length
+            ? `${labels.refineChoose}${total > options.length ? ` (${labels.showing} ${options.length} ${labels.of} ${total})` : ''}`
+            : null;
+        return h('div', { class: 'ssr-refine', attrs: { role: 'region', 'aria-label': labels.refine } },
+            h('p', { class: 'ssr-refine__message', text: refine.message }),
+            hint ? h('p', { class: 'ssr-muted ssr-small', text: hint }) : null,
+            options.length
+                ? h('ul', { class: 'ssr-refine__list' }, options.map((o) => h('li', null,
+                    h('button', {
+                        class: 'ssr-refine__option', attrs: { type: 'button' },
+                        on: { click: () => emit('refine', { option: o, section }) },
+                    },
+                    h('span', { class: 'ssr-refine__label', text: o.label }),
+                    o.detail ? h('span', { class: 'ssr-muted ssr-small ssr-refine__detail', text: o.detail }) : null))))
+                : null);
+    }
+
     function bodyNode(section, idx) {
+        if (section.refine) return refineNode(section.refine, section);
         if (section.message) return messageNode(section.message);
         const id = choose(section, idx);
         if (!id) return h('p', { class: 'ssr-empty', text: labels.noResults });
@@ -186,7 +213,7 @@ export function createRenderer(container, options = {}) {
         container.textContent = '';
         const sections = Array.isArray(r.sections) ? r.sections : [];
         let parts;
-        if (r.message && !sections.length) {
+        if (r.message && !r.refine && !sections.length) {
             parts = [messageNode(r.message)];
         } else if (sections.length) {
             parts = [headerNode(r, null), ...sections.map((s, i) => sectionNode(s, i, true))];

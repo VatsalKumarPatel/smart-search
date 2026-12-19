@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { visits, billingChart, multi } from './fixtures.mjs';
+import { visits, billingChart, multi, tooBroad } from './fixtures.mjs';
 import { createRenderer, safeUrl } from '../../src/SmartSearch.Web/wwwroot/smart-search/renderer/index.js';
 
 function setup(options = {}) {
@@ -183,4 +183,47 @@ test('"showing N of M" and custom views', () => {
     r.render({ ...visits, totalCount: 140, hasMore: true, layout: 'Compact', availableLayouts: ['Compact', 'List'] });
     assert.equal(q(out, '.x-compact')[0].textContent, '3 rows');
     assert.ok(out.textContent.includes('Showing 3 of 140+'));
+});
+
+test('too many matches: message plus options, and choosing one raises "refine" with the option', () => {
+    const { r, out } = setup();
+    const picked = [];
+    r.on('refine', (e) => picked.push(e.option));
+    r.render(tooBroad);
+    assert.ok(q(out, '.ssr-refine__message')[0].textContent.includes('12 matching client records'));
+    const buttons = q(out, '.ssr-refine__option');
+    assert.equal(buttons.length, 2);
+    assert.equal(buttons[0].querySelector('.ssr-refine__label').textContent, 'John Smith');
+    assert.equal(buttons[0].querySelector('.ssr-refine__detail').textContent, 'MRN 100245');
+    assert.ok(out.textContent.includes('Choose one to continue (Showing 2 of 12)'));
+    buttons[0].click();
+    buttons[1].click();
+    assert.equal(picked[0].pick, 'c|clientId|1');
+    assert.equal(picked[1].prompt, 'transactions for John Shah, MRN 100300');   // no pick: host runs the prompt as a new search
+    assert.equal(q(out, 'table, .ssr-empty').length, 0);                          // no results view, no "No results found"
+});
+
+test('refine wins over message, works inside a section, and shows only the message when there are no options', () => {
+    const { r, out } = setup();
+    r.render({ ...tooBroad, message: { kind: 'Error', text: 'should not show' } });
+    assert.equal(q(out, '[role="alert"]').length, 0);
+    assert.equal(q(out, '.ssr-refine').length, 1);
+
+    r.render({ queryId: 'x', layout: 'List', sections: [
+        { sectionTitle: 'Transactions', layout: 'Empty', refine: { ...tooBroad.refine, options: [] } },
+        { sectionTitle: 'Visits', ...visits },
+    ] });
+    assert.equal(q(out, '.ssr-section').length, 2);
+    assert.equal(q(out, '.ssr-refine__option').length, 0);
+    assert.ok(q(out, '.ssr-section')[0].textContent.includes('more than the 5'));
+    assert.equal(q(out, '.ssr-section')[1].querySelectorAll('table').length, 1);      // other sections still render
+});
+
+test('refine text from the server is never interpreted as HTML', () => {
+    const { r, out } = setup();
+    const evil = structuredClone(tooBroad);
+    evil.refine.options[0].label = '<img src=x onerror=alert(1)>';
+    r.render(evil);
+    assert.equal(q(out, 'img').length, 0);
+    assert.ok(out.textContent.includes('<img src=x onerror=alert(1)>'));
 });

@@ -22,6 +22,11 @@
             </section>
         }
     }
+    else if (Model.Refine is not null)
+    {
+        @* too many matches: ask the user to pick one or search more precisely *@
+        <partial name="~/Views/SmartSearch/Parts/_Refine.cshtml" model="Model.Refine" />
+    }
     else if (Model.Message is not null)
     {
         <partial name="~/Views/SmartSearch/Parts/_Message.cshtml" model="Model.Message" />

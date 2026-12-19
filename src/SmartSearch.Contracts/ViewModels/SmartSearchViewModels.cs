@@ -36,6 +36,12 @@ public sealed record SmartSearchResponse
     public SearchMessage? Message { get; init; }
 
     /// <summary>
+    /// Set when the search matched too many records to continue (e.g. "transactions for john" matched 12 clients).
+    /// Views show the message and the options; choosing one re-runs the stored query for that record.
+    /// </summary>
+    public RefineSuggestions? Refine { get; init; }
+
+    /// <summary>
     /// A question with several parts ("last medication for vatsal and his last billing details")
     /// comes back as one section per part. Each section is a full response with its own layout.
     /// </summary>
@@ -134,3 +140,13 @@ public sealed record FollowUpSuggestion(string Text, string Url);
 public sealed record SearchMessage(MessageKind Kind, string Text);
 
 public enum MessageKind { Info, Warning, Error }
+
+/// <summary>"I found 12 matching clients, please be more precise" plus a few matches to pick from.</summary>
+public sealed record RefineSuggestions(string Message, int TotalMatches, IReadOnlyList<RefineOption> Options);
+
+/// <param name="Label">"John Smith"</param>
+/// <param name="Detail">"MRN 100245"</param>
+/// <param name="Prompt">The refined question as text, e.g. "transactions for John Smith, MRN 100245" (fallback: run it as a new search)</param>
+/// <param name="Pick">Opaque token that pins the stored query to this record (send it back as ?pick=...)</param>
+/// <param name="RerunUrl">Ready-made URL that re-runs the stored query pinned to this record, no LLM call</param>
+public sealed record RefineOption(string Label, string? Detail, string Prompt, string? Pick, string? RerunUrl);

@@ -11,7 +11,7 @@
  *   [data-ss-status]          short status line ("Listening...", "Searching...")
  *   [data-ss-output]          results partial is injected here
  *   template[data-ss-loading] / template[data-ss-error]
- *   inside results: [data-ss-layout], [data-ss-pick-client], [data-ss-followup],
+ *   inside results: [data-ss-layout], [data-ss-pick-client], [data-ss-refine], [data-ss-followup],
  *                   [data-ss-page], [data-ss-link], [data-ss-sortable], [data-ss-item]
  *
  * Voice needs @microsoft/signalr loaded on the page (window.signalR) and a hub with:
@@ -105,7 +105,7 @@
     };
 
     SmartSearch.prototype.onResultsClick = function (e) {
-        var t = e.target.closest('[data-ss-layout],[data-ss-pick-client],[data-ss-followup],[data-ss-page],[data-ss-link],[data-ss-sortable]');
+        var t = e.target.closest('[data-ss-layout],[data-ss-pick-client],[data-ss-refine],[data-ss-followup],[data-ss-page],[data-ss-link],[data-ss-sortable]');
         if (!t || !this.output.contains(t)) return;
 
         if (t.hasAttribute('data-ss-layout')) {
@@ -116,6 +116,17 @@
             e.preventDefault();
             this.track({ clickType: 'Suggestion', clientId: t.dataset.ssPickClient, entityType: 'Client', entityId: t.dataset.ssPickClient });
             this.rerun({ clientId: t.dataset.ssPickClient });
+        } else if (t.hasAttribute('data-ss-refine')) {
+            // too many matches: re-run the stored query pinned to the chosen record; without a pick, run the refined question
+            e.preventDefault();
+            this.track({ clickType: 'Refine' });
+            if (t.dataset.ssRefine) {
+                this.rerun({ pick: t.dataset.ssRefine });
+            } else {
+                this.input.value = t.dataset.ssRefinePrompt;
+                this.source = 'Text';
+                this.load({ q: t.dataset.ssRefinePrompt, source: 'Text' });
+            }
         } else if (t.hasAttribute('data-ss-followup')) {
             e.preventDefault();
             this.track({ clickType: 'FollowUp' });
