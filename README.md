@@ -58,6 +58,8 @@ See **[docs/dynamic-query.md](docs/dynamic-query.md)** for the design, safety ru
 Questions that need several APIs (for example "transactions for vatsal": find the client, then each client's transactions) use an **API plan**:
 see **[docs/api-plan.md](docs/api-plan.md)** and the build steps in **[docs/api-plan-implementation-guide.md](docs/api-plan-implementation-guide.md)**.
 
+To save LLM cost, similar questions can reuse an earlier plan before Bedrock is called (masked questions, embeddings, no patient data stored): see **[docs/plan-cache.md](docs/plan-cache.md)**.
+
 ```
 dotnet run --project tests/SmartSearch.Tests     # 72 checks: validator, compiler, parser, multi-part flow (no AWS / SQL Server needed)
 ```
