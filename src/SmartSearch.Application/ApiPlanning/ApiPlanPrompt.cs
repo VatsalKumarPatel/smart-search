@@ -26,6 +26,8 @@ public static class ApiPlanPrompt
         sb.AppendLine("  for example attach the client's name to each transaction: {\"from\":\"c\",\"as\":\"client\",\"fields\":[\"fullName\"]}.");
         sb.AppendLine("  attach.fields must be outputs of the from-step's tool. If the shown step does not run forEach over the from-step,");
         sb.AppendLine("  also set attach.on to an output that both tools expose.");
+        sb.AppendLine("- Pass names and other search text exactly as the user wrote them. Never guess a surname, id or spelling.");
+        sb.AppendLine("  If a search matches too many records the system asks the user to be more precise, so do not try to work around it.");
         sb.AppendLine("- If the question is too vague to plan, set \"clarify\" to one short question and no steps.");
         sb.AppendLine();
         sb.AppendLine("TOOLS");

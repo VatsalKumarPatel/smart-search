@@ -21,10 +21,19 @@ public sealed class ExecutedOutput
     public bool Truncated { get; init; }
 }
 
+/// <summary>
+/// The plan was NOT run because a lookup matched too many rows (for example "john" matched 12 clients).
+/// Show <see cref="Message"/> to the user and let them search again with a more precise name.
+/// </summary>
+public sealed record ApiPlanBlock(string StepId, string Tool, string Entity, int Count, int Max, string Message);
+
 public sealed class ApiPlanResult
 {
     public List<ExecutedOutput> Outputs { get; init; } = [];
-    /// <summary>Things the user should know, e.g. "Limited to the first 10 clients".</summary>
+    /// <summary>Set when the guard rail stopped the plan. Outputs is empty then.</summary>
+    public ApiPlanBlock? Blocked { get; init; }
+    public bool IsBlocked => Blocked is not null;
+    /// <summary>Things the user should know, e.g. "5 row(s) had no matching client".</summary>
     public List<string> Notes { get; init; } = [];
     /// <summary>Calls that failed or timed out. The other results are still returned.</summary>
     public List<string> Errors { get; init; } = [];
@@ -46,6 +55,7 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
         public List<StepRow> Rows { get; } = [];
         public List<string> Notes { get; } = [];
         public List<string> Errors { get; } = [];
+        public ApiPlanBlock? Blocked { get; set; }
     }
 
     private sealed record CallResult(List<JsonNode> Rows, string? Error);
@@ -69,6 +79,11 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
                 notes.AddRange(outcome.Notes);
                 errors.AddRange(outcome.Errors);
             }
+
+            // Guard rail: a lookup matched too many rows. Stop here, call nothing further, ask the user to be more precise.
+            var blocked = outcomes.FirstOrDefault(o => o.Blocked is not null)?.Blocked;
+            if (blocked is not null)
+                return new ApiPlanResult { Blocked = blocked, Notes = notes, Errors = errors };
         }
 
         var outputs = new List<ExecutedOutput>();
@@ -102,8 +117,12 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
         }
         if (parents.Count > limits.MaxForEach)
         {
-            outcome.Notes.Add($"Showing the first {limits.MaxForEach} of {parents.Count} {EntityName(parent.Tool)} results. Narrow the search to see others.");
-            parents = parents.Take(limits.MaxForEach).ToList();
+            var entity = EntityName(parent.Tool);
+            var hint = parent.Tool.NarrowHint.Length > 0 ? parent.Tool.NarrowHint : "the full name";
+            outcome.Blocked = new ApiPlanBlock(step.Id, tool.Name, entity, parents.Count, limits.MaxForEach,
+                $"I found {parents.Count} matching {entity.ToLowerInvariant()} records, which is more than the {limits.MaxForEach} I can look up at once. " +
+                $"Please use a more precise search, for example {hint}, and try again.");
+            return outcome;
         }
 
         using var gate = new SemaphoreSlim(Math.Max(1, limits.MaxConcurrency));

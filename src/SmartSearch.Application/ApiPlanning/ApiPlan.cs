@@ -63,8 +63,11 @@ public sealed class ApiAttach
 public sealed class ApiPlanLimits
 {
     public int MaxSteps { get; set; } = 6;
-    /// <summary>Most rows a forEach step fans out over (for example 10 matching clients).</summary>
-    public int MaxForEach { get; set; } = 10;
+    /// <summary>
+    /// Guard rail: the most rows a forEach step may fan out over (for example 5 matching clients).
+    /// If the lookup step returns MORE than this, nothing is fanned out: the user is asked to be more precise.
+    /// </summary>
+    public int MaxForEach { get; set; } = 5;
     public int MaxConcurrency { get; set; } = 4;
     public int MaxRowsPerCall { get; set; } = 25;
     public int MaxTotalRows { get; set; } = 100;

@@ -13,7 +13,7 @@ internal static class ApiPlanTests
     [
         new ApiToolDefinition
         {
-            Name = "search_clients", Description = "Find clients by name.", Entity = "Client", RowsPath = "data.items",
+            Name = "search_clients", Description = "Find clients by name.", Entity = "Client", RowsPath = "data.items", NarrowHint = "the full name or MRN",
             Params = [new ApiToolParam { Name = "name", Type = "string", Required = true }],
             Outputs = new()
             {
@@ -198,12 +198,35 @@ internal static class ApiPlanTests
 
         Console.WriteLine("\n== API plan: limits and failures");
         {
-            var many = Enumerable.Range(1, 15).Select(i => $$"""{"id":{{i}},"name":"Client {{i}}","mrn":"M{{i}}"}""").ToArray();
+            // guard rail: "transactions for john" matches 12 clients -> nothing is fanned out, the user is asked to be more precise
+            var many = Enumerable.Range(1, 12).Select(i => $$"""{"id":{{i}},"name":"John {{i}}","mrn":"M{{i}}"}""").ToArray();
             var invoker = new FakeInvoker((tool, _) => tool == "search_clients" ? Items(many) : Items("""{"amount":1}"""));
             var plan = Plan(TransactionsForName);
             validator.Validate(plan, allow);
-            var result = await new ApiPlanExecutor(Registry(), invoker, new ApiPlanLimits { MaxForEach = 10, MaxConcurrency = 3 }).ExecuteAsync(plan, default);
-            Check(result.Outputs[0].Rows.Count == 10 && result.Notes.Any(n => n.Contains("first 10 of 15")), "fan-out capped at 10 clients, with a note");
+            var result = await new ApiPlanExecutor(Registry(), invoker, limits).ExecuteAsync(plan, default);
+            Check(result.IsBlocked && result.Outputs.Count == 0, "more than 5 matching clients → plan is blocked, no results");
+            Check(invoker.Calls.Count == 1 && invoker.Calls[0].StartsWith("search_clients"), "only the lookup ran; get_transactions was never called");
+            Check(result.Blocked!.Count == 12 && result.Blocked.Max == 5 && result.Blocked.Entity == "Client", "block reports how many matched and the limit");
+            Check(result.Blocked.Message.Contains("12 matching client records") && result.Blocked.Message.Contains("more than the 5")
+                  && result.Blocked.Message.Contains("more precise") && result.Blocked.Message.Contains("the full name or MRN"),
+                "message asks for a more precise search and uses the tool's hint");
+        }
+        {
+            // boundary: exactly 5 matches still runs
+            var five = Enumerable.Range(1, 5).Select(i => $$"""{"id":{{i}},"name":"Sam {{i}}","mrn":"M{{i}}"}""").ToArray();
+            var invoker = new FakeInvoker((tool, _) => tool == "search_clients" ? Items(five) : Items("""{"amount":1}"""));
+            var plan = Plan(TransactionsForName);
+            validator.Validate(plan, allow);
+            var result = await new ApiPlanExecutor(Registry(), invoker, limits).ExecuteAsync(plan, default);
+            Check(!result.IsBlocked && result.Outputs[0].Rows.Count == 5 && invoker.Calls.Count == 6, "exactly 5 matches is allowed: 1 search + 5 calls");
+        }
+        {
+            var eight = Enumerable.Range(1, 8).Select(i => $$"""{"id":{{i}},"name":"Eve {{i}}","mrn":"M{{i}}"}""").ToArray();
+            var invoker = new FakeInvoker((tool, _) => tool == "search_clients" ? Items(eight) : Items("""{"amount":1}"""));
+            var plan = Plan(TransactionsForName);
+            validator.Validate(plan, allow);
+            var result = await new ApiPlanExecutor(Registry(), invoker, new ApiPlanLimits { MaxForEach = 8, MaxConcurrency = 3 }).ExecuteAsync(plan, default);
+            Check(!result.IsBlocked && result.Outputs[0].Rows.Count == 8, "the limit is configurable");
             Check(invoker.MaxParallel <= 3, "fan-out concurrency capped");
         }
         {

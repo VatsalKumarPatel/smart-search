@@ -51,7 +51,11 @@ Errors are written for the model and can be sent back for one repair round, like
 
 ## Executor (`ApiPlanExecutor`)
 
-- Steps at the same depth run in parallel; `forEach` fans out with `MaxForEach` (10), `MaxConcurrency` (4), `CallTimeout` (15 s).
+- Steps at the same depth run in parallel; `forEach` fans out with `MaxConcurrency` (4) and `CallTimeout` (15 s).
+- **Too-many-matches guard rail:** if a lookup step returns more than `MaxForEach` rows (default **5**), nothing is fanned out.
+  `ApiPlanResult.Blocked` is set with a ready message ("I found 12 matching client records, which is more than the 5 I can look up at once.
+  Please use a more precise search, for example the full name or MRN, and try again."), and no further API is called.
+  Each tool can set `NarrowHint` to say what a better search looks like.
 - Row caps: `MaxRowsPerCall` (25) and `MaxTotalRows` (100).
 - A failed or timed-out call is reported in `Errors` with a short message; other rows are still returned (`IsPartial`).
   Exception details go to the `onError` hook, not to the user.

@@ -24,6 +24,12 @@ public sealed class ApiToolDefinition
     /// <summary>Dot path to the rows inside the response, e.g. "data.items". Null = the response itself.</summary>
     public string? RowsPath { get; init; }
 
+    /// <summary>
+    /// What to tell the user when this tool's lookup finds too many matches, e.g. "the full name or MRN".
+    /// Empty = "the full name".
+    /// </summary>
+    public string NarrowHint { get; init; } = "";
+
     public List<ApiToolParam> Params { get; init; } = [];
 
     /// <summary>Named values a row exposes. The model refers to these names, never to raw JSON paths.</summary>

@@ -40,6 +40,7 @@ One `ApiToolDefinition` per read-only API the AI may use. Start with two or thre
   "rowsPath": "data.items",
   "requiredPermission": "Clients.View",
   "params": [ { "name": "name", "type": "string", "required": true, "description": "Full or partial client name" } ],
+  "narrowHint": "the full name or MRN",
   "outputs": {
     "clientId": { "path": "id",       "description": "Client id" },
     "fullName": { "path": "fullName", "description": "Display name", "displayable": true },
@@ -202,20 +203,28 @@ public sealed class ApiPlanService(ApiToolRegistry registry, IApiPlanner planner
 }
 ```
 
-### Decide what happens when the lookup returns many rows
+### Guard rail: lookup returns many rows (implemented)
 
-Fanning out silently to every "Vatsal" is risky. Use this policy (it matches the existing "Did you mean" flow):
+"Transactions for john" can match dozens of clients. Looking up all of them is slow, expensive and shows data nobody asked for,
+so the executor refuses instead of guessing:
 
-| Lookup returns | Do |
+| Lookup returns | Result |
 |---|---|
-| 1 row | Run the plan. |
-| 2 to `MaxForEach` rows | Run it for all of them. The UI shows the client name on every row (the default `attach` guarantees this). |
-| More than `MaxForEach` | Do not fan out. Return the first rows as suggestions ("Did you mean") and let the user pick. |
-| 0 rows | The executor already returns a note ("search_clients returned no results"). Show "No client found". |
+| 0 rows | Nothing is fanned out; a note says "search_clients returned no results". Show "No client found". |
+| 1 to `MaxForEach` rows (default 5) | The plan runs for each row. The UI shows the client name on every row (the default `attach` guarantees this). |
+| More than `MaxForEach` | **Blocked.** No dependent API is called. `ApiPlanResult.Blocked` holds the count, the limit and a user-ready message. |
 
-To implement the last two without wasting calls, run the lookup step first, check its row count, then run the rest.
-The simplest way is to add an optional `Func<string, int, bool> BeforeFanOut` hook to `ApiPlanExecutor`, or to split `ExecuteAsync`
-into "run level 0" and "run the rest". The current executor caps at `MaxForEach` and adds a note, which is an acceptable first release.
+What the mapper (step 5) does with a block: return a response with no sections and a `SearchMessage` (kind `Info`) carrying
+`result.Blocked.Message`, and do not treat it as an error. Example text:
+
+> I found 12 matching client records, which is more than the 5 I can look up at once. Please use a more precise search, for example the full name or MRN, and try again.
+
+Set `NarrowHint` on each lookup tool so the hint fits ("the full name or MRN", "the invoice number"). Log the block
+(tool, count, limit) in `ss.QueryLog` so you can see which searches are too broad and whether the limit needs to change.
+
+Optional follow-ups, if users hit this often:
+- Offer the first few matches as "Did you mean" choices using the existing `NameSuggestion` flow (needs the `seeds` re-run in step 7).
+- Raise `MaxForEach` per tool or per role, not globally.
 
 ## 5. Show the result: map it into the existing view pipeline
 
@@ -287,7 +296,7 @@ Do not let one planner use both SQL and APIs until each path is solid. If a ques
 ## 9. Register it (dependency injection)
 
 ```csharp
-services.AddSingleton(new ApiPlanLimits());                                   // tune MaxForEach, MaxRowsPerCall, CallTimeout
+services.AddSingleton(new ApiPlanLimits());                                   // MaxForEach = too-many-matches limit (5), MaxRowsPerCall, CallTimeout
 services.AddSingleton(sp => new ApiToolRegistry(sp.GetRequiredService<IApiToolCatalogSource>().Load()));
 services.AddSingleton<ApiPlanValidator>();
 services.AddScoped<IApiToolInvoker, HttpApiToolInvoker>();                    // scoped: it reads the current user's token
@@ -305,7 +314,8 @@ Log the tool name and exception type, not the arguments (they contain client ids
 - [ ] Every API call uses the signed-in user's token; tenant isolation is enforced by the API, not by this code.
 - [ ] Only read-only tools registered; every tool has `requiredPermission` matching the existing menu/controller permission.
 - [ ] `displayable` is `false` for anything sensitive (SSN, note text, free-text clinical content).
-- [ ] The executor caps are set (steps, `MaxForEach`, concurrency, rows, timeout) and load-tested.
+- [ ] The executor caps are set (steps, `MaxForEach` guard rail, concurrency, rows, timeout) and load-tested.
+- [ ] `NarrowHint` is set on every lookup tool, and the UI shows `Blocked.Message` as an information message.
 - [ ] Bedrock gets metadata only; no API data in prompts, logs sent to the model, or the repair message.
 - [ ] Links are built by `ILinkProvider` only. The renderer also refuses unsafe URLs.
 - [ ] Error messages shown to users are the short ones from the executor. Exception details go to server logs only.
@@ -346,7 +356,7 @@ Starter questions: "transactions for vatsal", "last transactions for vatsl" (typ
 ## Known gaps in the current code
 
 - No automatic lookup-step insertion: a missing lookup is rejected with a repair hint (the model fixes it in the repair round).
-- No `seeds` re-run overload and no `BeforeFanOut` hook yet (steps 4 and 7).
+- No `seeds` re-run overload yet (step 7), so a "Did you mean" pick after a block is not built; the user simply searches again.
 - Sorting of merged rows across clients is not done; rows are in lookup order. Add a `sortBy` to the plan output if needed.
 - Attach property names (`as`) can overwrite a field of the same name on the API row. Choose `as` names that APIs do not use (`client`).
 - Dot paths only (`data.items`, `client.name`). Array indexing is not supported.
