@@ -57,6 +57,9 @@ public sealed class ApiToolOutput
     public string Path { get; init; } = "";
     public string Description { get; init; } = "";
 
+    /// <summary>Short label used when the value is shown as a detail, e.g. "MRN" gives "MRN 100245". Empty = value only.</summary>
+    public string Label { get; init; } = "";
+
     /// <summary>Only displayable outputs can be attached to result rows (never SSN, note text, ...).</summary>
     public bool Displayable { get; init; }
 }

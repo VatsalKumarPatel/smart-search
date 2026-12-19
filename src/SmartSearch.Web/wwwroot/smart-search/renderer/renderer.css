@@ -116,3 +116,11 @@ th[aria-sort="descending"] .ssr-sort::after { content: " \2193"; color: var(--_p
 .ssr-followups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .ssr-chip { font: inherit; padding: 4px 12px; border: 1px solid var(--_border); border-radius: 999px; background: var(--_surface); color: var(--_primary); cursor: pointer; }
 .ssr-dym ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+
+/* refine: too many matches, pick one to continue */
+.ssr-refine { padding: 14px; background: var(--_surface); border: 1px solid var(--_border); border-radius: var(--_radius); }
+.ssr-refine__message { margin: 0 0 6px; font-weight: 600; }
+.ssr-refine__list { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.ssr-refine__option { width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; text-align: left; font: inherit; padding: 8px 12px; border: 1px solid var(--_border); border-radius: var(--_radius); background: var(--_surface); color: var(--_text); cursor: pointer; }
+.ssr-refine__option:hover { border-color: var(--_primary); background: var(--_primary-soft); }
+.ssr-refine__label { font-weight: 600; color: var(--_primary); }

@@ -47,3 +47,15 @@ export const multi = {
         { sectionTitle: 'Billing', layout: 'List', message: { kind: 'Warning', text: "You don't have access to this information." } },
     ],
 };
+
+export const tooBroad = {
+    queryId: '33333333-3333-3333-3333-333333333333', query: 'transactions for john', layout: 'Empty',
+    refine: {
+        message: 'I found 12 matching client records, which is more than the 5 I can look up at once. Please use a more precise search, for example the full name or MRN, and try again.',
+        totalMatches: 12,
+        options: [
+            { label: 'John Smith', detail: 'MRN 100245', prompt: 'transactions for John Smith, MRN 100245', pick: 'c|clientId|1', rerunUrl: '/smart-search/results?pick=c%7CclientId%7C1' },
+            { label: 'John Shah', detail: 'MRN 100300', prompt: 'transactions for John Shah, MRN 100300', pick: null, rerunUrl: null },
+        ],
+    },
+};

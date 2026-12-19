@@ -53,7 +53,7 @@ builder.Services.AddControllers().AddJsonOptions(o =>
 
 Fields it uses: `layout`, `availableLayouts`, `columns`, `items` (`title`, `subtitle`, `initials`, `fields`, `badges`,
 `primaryLink`, `secondaryLinks`, `statement`), `sections` (each is a full response with its own `layout`),
-`notes`, `message`, `followUps`, `paging`, `totalCount`, `hasMore`, `nameResolution`, plus **one new property for charts**:
+`notes`, `message`, `followUps`, `paging`, `totalCount`, `hasMore`, `nameResolution`, `refine` (see below), plus **one new property for charts**:
 
 ```jsonc
 "chart": { "kind": "Bar",            // Bar | Line (Pie and others need chartRenderer)
@@ -64,6 +64,31 @@ Fields it uses: `layout`, `availableLayouts`, `columns`, `items` (`title`, `subt
 ```
 
 and the new layout names `Timeline`, `Chart`, `Kpi` in `layout` / `availableLayouts`.
+
+### Too many matches: `refine`
+
+When a search is too broad ("transactions for john" matched 12 clients) the server sends no results, only a message and a few
+matches to choose from. The library shows them as buttons, in the response or inside a section:
+
+```jsonc
+"refine": { "message": "I found 12 matching client records, which is more than the 5 I can look up at once. Please use a more precise search, for example the full name or MRN, and try again.",
+            "totalMatches": 12,
+            "options": [ { "label": "John Smith", "detail": "MRN 100245",
+                           "prompt": "transactions for John Smith, MRN 100245",     // refined question, as text
+                           "pick": "c|clientId|1",                                   // opaque token: re-run the stored query for this record
+                           "rerunUrl": "/smart-search/results.json?queryId=...&pick=c%7CclientId%7C1" } ] }
+```
+
+Clicking an option raises the `refine` event. Handle it like this:
+
+```js
+renderer.on('refine', ({ option }) => {
+  if (option.pick) load({ queryId, pick: option.pick });     // preferred: same plan, pinned to that record, no LLM call
+  else load({ q: option.prompt });                           // fallback: run the refined question as a new search
+});
+```
+
+`refine` takes precedence over `message` and over any results view.
 
 ## Layouts and when each one can render
 
@@ -92,7 +117,7 @@ const r = createRenderer(container, {
   labels: { noResults: '...' },                      // translations
 });
 r.render(response);   r.setLayout(sectionIndex, 'cards');   r.registerView(view);   r.destroy();
-r.on('linkclick' | 'layoutchange' | 'page' | 'followup' | 'suggestion' | 'render', handler);   // returns an unsubscribe fn
+r.on('linkclick' | 'layoutchange' | 'page' | 'followup' | 'suggestion' | 'refine' | 'render', handler);   // returns an unsubscribe fn
 ```
 
 **Custom view**: `{ id, label, canRender(section, ctx) => bool, render(section, ctx) => Node }`.
@@ -125,7 +150,7 @@ createRenderer(el, { chartRenderer: (spec, host) => {
 ## Tests and demo
 
 ```
-cd tests/SmartSearch.Renderer.Tests && npm install && npm test     # 14 jsdom tests
+cd tests/SmartSearch.Renderer.Tests && npm install && npm test     # 17 jsdom tests
 cd src/SmartSearch.Web/wwwroot/smart-search/renderer && npx serve .  # open /demo.html
 ```
 

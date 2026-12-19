@@ -68,6 +68,8 @@ public sealed class ApiPlanLimits
     /// If the lookup step returns MORE than this, nothing is fanned out: the user is asked to be more precise.
     /// </summary>
     public int MaxForEach { get; set; } = 5;
+    /// <summary>How many matches are offered to the user to choose from when a lookup is too broad.</summary>
+    public int MaxSuggestions { get; set; } = 5;
     public int MaxConcurrency { get; set; } = 4;
     public int MaxRowsPerCall { get; set; } = 25;
     public int MaxTotalRows { get; set; } = 100;

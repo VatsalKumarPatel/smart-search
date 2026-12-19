@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 
 namespace SmartSearch.Application.ApiPlanning;
@@ -25,7 +26,31 @@ public sealed class ExecutedOutput
 /// The plan was NOT run because a lookup matched too many rows (for example "john" matched 12 clients).
 /// Show <see cref="Message"/> to the user and let them search again with a more precise name.
 /// </summary>
-public sealed record ApiPlanBlock(string StepId, string Tool, string Entity, int Count, int Max, string Message);
+public sealed record ApiPlanBlock(string StepId, string Tool, string Entity, int Count, int Max, string Message,
+    IReadOnlyList<ApiPlanSuggestion> Suggestions, string? SearchText);
+
+/// <summary>One match the user can choose to continue, e.g. "John Smith" / "MRN 100245".</summary>
+public sealed record ApiPlanSuggestion(string Label, string Detail, ApiPlanPick? Pick);
+
+/// <summary>
+/// "Use THIS row of that step". The user's choice, sent back with the stored plan: the lookup step runs again
+/// and only the row whose output equals <see cref="Value"/> (JSON text, e.g. 42 or "abc") is kept.
+/// No API data is stored; no Bedrock call is needed.
+/// </summary>
+public sealed record ApiPlanPick(string StepId, string Output, string Value)
+{
+    /// <summary>Opaque text for a URL or HTML attribute: "stepId|output|value".</summary>
+    public string ToToken() => $"{StepId}|{Output}|{Value}";
+
+    public static bool TryParse(string? token, [NotNullWhen(true)] out ApiPlanPick? pick)
+    {
+        pick = null;
+        var parts = token?.Split('|', 3);
+        if (parts is null || parts.Length != 3 || parts.Any(string.IsNullOrWhiteSpace)) return false;
+        pick = new ApiPlanPick(parts[0], parts[1], parts[2]);
+        return true;
+    }
+}
 
 public sealed class ApiPlanResult
 {
@@ -60,8 +85,13 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
 
     private sealed record CallResult(List<JsonNode> Rows, string? Error);
 
-    public async Task<ApiPlanResult> ExecuteAsync(ApiPlan plan, CancellationToken ct)
+    public Task<ApiPlanResult> ExecuteAsync(ApiPlan plan, CancellationToken ct) =>
+        ExecuteAsync(plan, Array.Empty<ApiPlanPick>(), ct);
+
+    /// <summary>Runs the plan; <paramref name="picks"/> are the user's choices after a "too many matches" block.</summary>
+    public async Task<ApiPlanResult> ExecuteAsync(ApiPlan plan, IReadOnlyList<ApiPlanPick> picks, CancellationToken ct)
     {
+        var stepsById = plan.Steps.ToDictionary(s => s.Id, StringComparer.Ordinal);
         var results = new Dictionary<string, StepOutcome>(StringComparer.Ordinal);
         var notes = new List<string>();
         var errors = new List<string>();
@@ -72,7 +102,7 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
 
         foreach (var level in plan.Steps.GroupBy(s => levels[s.Id]).OrderBy(g => g.Key))
         {
-            var outcomes = await Task.WhenAll(level.Select(s => RunStepAsync(s, results, ct)));
+            var outcomes = await Task.WhenAll(level.Select(s => RunStepAsync(s, results, stepsById, picks, ct)));
             foreach (var outcome in outcomes)
             {
                 results[outcome.StepId] = outcome;
@@ -95,7 +125,8 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
 
     // ------------------------------------------------------------------ steps
 
-    private async Task<StepOutcome> RunStepAsync(ApiPlanStep step, IReadOnlyDictionary<string, StepOutcome> results, CancellationToken ct)
+    private async Task<StepOutcome> RunStepAsync(ApiPlanStep step, IReadOnlyDictionary<string, StepOutcome> results,
+        IReadOnlyDictionary<string, ApiPlanStep> stepsById, IReadOnlyList<ApiPlanPick> picks, CancellationToken ct)
     {
         var tool = registry.Get(step.Tool);
         var outcome = new StepOutcome(step.Id, tool);
@@ -105,6 +136,7 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
             var call = await CallAsync(tool, ResolveArgs(step, null, null), tool.Name, ct);
             if (call.Error is not null) outcome.Errors.Add(call.Error);
             outcome.Rows.AddRange(call.Rows.Select(r => new StepRow(r, null)));
+            ApplyPicks(step.Id, tool, outcome, picks);
             return outcome;
         }
 
@@ -119,9 +151,21 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
         {
             var entity = EntityName(parent.Tool);
             var hint = parent.Tool.NarrowHint.Length > 0 ? parent.Tool.NarrowHint : "the full name";
-            outcome.Blocked = new ApiPlanBlock(step.Id, tool.Name, entity, parents.Count, limits.MaxForEach,
-                $"I found {parents.Count} matching {entity.ToLowerInvariant()} records, which is more than the {limits.MaxForEach} I can look up at once. " +
-                $"Please use a more precise search, for example {hint}, and try again.");
+            var message = $"I found {parents.Count} matching {entity.ToLowerInvariant()} records, which is more than the {limits.MaxForEach} I can look up at once. " +
+                          $"Please use a more precise search, for example {hint}, and try again.";
+
+            // Offer a few matches to choose from. Choosing one re-runs the plan pinned to that row (ApiPlanPick).
+            var keyOutput = KeyOutputOf(step);
+            var suggestions = parents.Take(Math.Max(0, limits.MaxSuggestions)).Select(row =>
+            {
+                var (label, detail) = Summarize(parent.Tool, row);
+                var keyValue = keyOutput is null ? null : ApiRows.Output(parent.Tool, row.Data, keyOutput)?.ToJsonString();
+                var pick = keyOutput is null || keyValue is null ? null : new ApiPlanPick(step.ForEach, keyOutput, keyValue);
+                return new ApiPlanSuggestion(label, detail, pick);
+            }).ToList();
+
+            outcome.Blocked = new ApiPlanBlock(step.Id, tool.Name, entity, parents.Count, limits.MaxForEach, message, suggestions,
+                SearchTextOf(stepsById[step.ForEach]));
             return outcome;
         }
 
@@ -251,6 +295,63 @@ public sealed class ApiPlanExecutor(ApiToolRegistry registry, IApiToolInvoker in
             notes.Add($"Showing the first {limits.MaxTotalRows} rows.");
 
         return new ExecutedOutput { Title = output.Title, Entity = shown.Tool.Entity, Rows = rows, Truncated = truncated };
+    }
+
+    private void ApplyPicks(string stepId, ApiToolDefinition tool, StepOutcome outcome, IReadOnlyList<ApiPlanPick> picks)
+    {
+        foreach (var pick in picks.Where(p => p.StepId == stepId))
+        {
+            var kept = outcome.Rows.Where(r => KeyOf(tool, r.Data, pick.Output) == pick.Value).ToList();
+            if (kept.Count == 0) outcome.Notes.Add($"The selected {EntityName(tool).ToLowerInvariant()} is no longer in the results.");
+            outcome.Rows.Clear();
+            outcome.Rows.AddRange(kept);
+        }
+    }
+
+    /// <summary>The output the dependent step reads with {"$item": ...}; it identifies one row of the lookup.</summary>
+    private static string? KeyOutputOf(ApiPlanStep step)
+    {
+        foreach (var value in step.Args.Values)
+        {
+            if (value is JsonObject reference
+                && reference.TryGetPropertyValue("$item", out var which)
+                && which is JsonValue whichValue
+                && whichValue.TryGetValue<string>(out var outputName))
+                return outputName;
+        }
+        return null;
+    }
+
+    /// <summary>What the user typed into the lookup (e.g. "john"); used to build the refined question.</summary>
+    private static string? SearchTextOf(ApiPlanStep lookup)
+    {
+        foreach (var value in lookup.Args.Values)
+        {
+            if (value is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text)) return text;
+        }
+        return null;
+    }
+
+    /// <summary>Label = first displayable output ("John Smith"); detail = the other displayable outputs ("MRN 100245").</summary>
+    private static (string Label, string Detail) Summarize(ApiToolDefinition tool, StepRow row)
+    {
+        string? label = null;
+        var details = new List<string>();
+        foreach (var (name, def) in tool.Outputs)
+        {
+            if (!def.Displayable) continue;
+            var text = TextOf(ApiRows.Output(tool, row.Data, name));
+            if (text.Length == 0) continue;
+            if (label is null) label = text;
+            else details.Add(def.Label.Length > 0 ? $"{def.Label} {text}" : text);
+        }
+        return (label ?? EntityName(tool), string.Join(" \u00B7 ", details));
+    }
+
+    private static string TextOf(JsonNode? node)
+    {
+        if (node is null) return "";
+        return node is JsonValue v && v.TryGetValue<string>(out var s) ? s : node.ToJsonString();
     }
 
     private static JsonObject Pick(ApiToolDefinition tool, JsonNode data, IEnumerable<string> fields)

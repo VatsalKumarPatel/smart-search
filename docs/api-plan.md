@@ -56,6 +56,11 @@ Errors are written for the model and can be sent back for one repair round, like
   `ApiPlanResult.Blocked` is set with a ready message ("I found 12 matching client records, which is more than the 5 I can look up at once.
   Please use a more precise search, for example the full name or MRN, and try again."), and no further API is called.
   Each tool can set `NarrowHint` to say what a better search looks like.
+- **Suggestions:** the block also carries up to `MaxSuggestions` (5) of the matches (label = first displayable output, detail = the others, e.g.
+  "John Smith" / "MRN 100245"). Each has a **pick** (`ApiPlanPick`: lookup step, key output, key value). `ApiPlanRefine.ToRefine(...)` turns the block into
+  `SmartSearchResponse.Refine` (message, options with a refined question, pick token and re-run URL). When the user chooses an option,
+  `ExecuteAsync(plan, picks, ct)` runs the stored plan again: the lookup runs, only the chosen row is kept, and the rest of the plan runs for it.
+  No Bedrock call, and no API data is stored (the pick is only a step id, an output name and an id).
 - Row caps: `MaxRowsPerCall` (25) and `MaxTotalRows` (100).
 - A failed or timed-out call is reported in `Errors` with a short message; other rows are still returned (`IsPartial`).
   Exception details go to the `onError` hook, not to the user.

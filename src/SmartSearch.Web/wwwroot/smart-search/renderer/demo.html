@@ -37,12 +37,19 @@ const response = {
           items: ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map((m, i) => ({ entityType: 'Month', entityId: i, title: m, fields: [f('amount', 'Billed', '$' + [820, 1200, 640, 1900, 1450][i], 'Number')] })) },
         { sectionTitle: 'Summary', layout: 'Kpi', availableLayouts: ['Kpi', 'List'],
           items: [{ entityType: 'Stat', entityId: 1, title: 'Visits (12 mo)', fields: [f('n', 'Count', '14', 'Number')] }, { entityType: 'Stat', entityId: 2, title: 'Outstanding balance', fields: [f('n', 'Amount', '$1,240', 'Number')] }] },
+        { sectionTitle: 'Transactions for "john"', layout: 'Empty',
+          refine: { message: 'I found 12 matching client records, which is more than the 5 I can look up at once. Please use a more precise search, for example the full name or MRN, and try again.',
+                    totalMatches: 12,
+                    options: [ { label: 'John Smith', detail: 'MRN 100245', prompt: 'transactions for John Smith, MRN 100245', pick: 'c|clientId|1' },
+                               { label: 'John Shah', detail: 'MRN 100300', prompt: 'transactions for John Shah, MRN 100300', pick: 'c|clientId|2' },
+                               { label: 'Johnny Patel', detail: 'MRN 100412', prompt: 'transactions for Johnny Patel, MRN 100412', pick: 'c|clientId|3' } ] } },
         { sectionTitle: 'Authorizations', layout: 'List', message: { kind: 'Warning', text: "You don't have access to this information." } },
     ],
 };
 
 const renderer = createRenderer(document.getElementById('out'));
 renderer.on('linkclick', (e) => { e.link && console.log('link clicked', e.link.key); });
+renderer.on('refine', (e) => console.log('refine chosen', e.option.pick ? 're-run with pick ' + e.option.pick : 'run as new search: ' + e.option.prompt));
 renderer.render(response);
 </script>
 </body>

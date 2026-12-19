@@ -1,0 +1,29 @@
+@*
+    Shown when a search matched too many records ("transactions for john" -> 12 clients).
+    Clicking a match re-runs the stored query for that record (no LLM call); if there is no pick token it runs the refined question as a new search.
+*@
+@model RefineSuggestions
+
+<div class="ss-dym ss-refine" role="region" aria-label="Refine your search">
+    <p class="ss-dym__title">@Model.Message</p>
+    @if (Model.Options.Count > 0)
+    {
+        <p class="ss-dym__hint">
+            Choose one to continue@(Model.TotalMatches > Model.Options.Count ? $" (showing {Model.Options.Count} of {Model.TotalMatches})" : "")
+        </p>
+        <ul class="ss-dym__list">
+            @foreach (var o in Model.Options)
+            {
+                <li>
+                    <a class="ss-dym__option" href="@(o.RerunUrl ?? "#")" data-ss-refine="@o.Pick" data-ss-refine-prompt="@o.Prompt">
+                        <span class="ss-dym__name">@o.Label</span>
+                        @if (!string.IsNullOrWhiteSpace(o.Detail))
+                        {
+                            <span class="ss-dym__detail">@o.Detail</span>
+                        }
+                    </a>
+                </li>
+            }
+        </ul>
+    }
+</div>

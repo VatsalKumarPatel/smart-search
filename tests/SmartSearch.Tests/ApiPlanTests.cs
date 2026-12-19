@@ -19,7 +19,7 @@ internal static class ApiPlanTests
             {
                 ["clientId"] = new ApiToolOutput { Path = "id" },
                 ["fullName"] = new ApiToolOutput { Path = "name", Displayable = true },
-                ["mrn"] = new ApiToolOutput { Path = "mrn", Displayable = true },
+                ["mrn"] = new ApiToolOutput { Path = "mrn", Displayable = true, Label = "MRN" },
                 ["ssn"] = new ApiToolOutput { Path = "ssn" },       // not displayable: can never be attached
             },
         },
@@ -210,6 +210,39 @@ internal static class ApiPlanTests
             Check(result.Blocked.Message.Contains("12 matching client records") && result.Blocked.Message.Contains("more than the 5")
                   && result.Blocked.Message.Contains("more precise") && result.Blocked.Message.Contains("the full name or MRN"),
                 "message asks for a more precise search and uses the tool's hint");
+        }
+        {
+            // suggestions + pinning: the user picks one of the offered matches and the same plan runs for just that client
+            var many = Enumerable.Range(1, 12).Select(i => $$"""{"id":{{i}},"name":"John {{i}}","mrn":"M{{i}}"}""").ToArray();
+            var invoker = new FakeInvoker((tool, args) => tool == "search_clients" ? Items(many) : Items("""{"amount":7}"""));
+            var plan = Plan(TransactionsForName);
+            validator.Validate(plan, allow);
+            var executor = new ApiPlanExecutor(Registry(), invoker, limits);
+            var blocked = (await executor.ExecuteAsync(plan, default)).Blocked!;
+
+            Check(blocked.Suggestions.Count == 5, "a blocked search offers up to 5 matches to choose from");
+            Check(blocked.Suggestions[0].Label == "John 1" && blocked.Suggestions[0].Detail == "MRN M1", "suggestion shows name and a labelled detail (never non-displayable fields)");
+            Check(blocked.Suggestions[2].Pick == new ApiPlanPick("c", "clientId", "3"), "each suggestion carries a pick: step, key output and the key value");
+            Check(blocked.SearchText == "vatsal", "the original search text is kept to build the refined question");
+
+            Check(ApiPlanPick.TryParse(blocked.Suggestions[2].Pick!.ToToken(), out var parsed) && parsed == blocked.Suggestions[2].Pick, "pick token round-trips");
+            Check(!ApiPlanPick.TryParse("garbage", out _) && !ApiPlanPick.TryParse(null, out _), "bad pick tokens are rejected");
+
+            invoker.Calls.Clear();
+            var chosen = await executor.ExecuteAsync(plan, [blocked.Suggestions[2].Pick!], default);
+            Check(!chosen.IsBlocked && chosen.Outputs[0].Rows.Count == 1, "picking one match runs the plan for that client only");
+            Check(chosen.Outputs[0].Rows[0]["client"]!["fullName"]!.GetValue<string>() == "John 3", "and the right client is attached");
+            Check(invoker.Calls.Count == 2 && invoker.Calls[1].Contains("clientId=3"), "1 search + 1 transactions call for client 3, no Bedrock involved");
+
+            var gone = await executor.ExecuteAsync(plan, [new ApiPlanPick("c", "clientId", "999")], default);
+            Check(gone.Outputs[0].Rows.Count == 0 && gone.Notes.Any(n => n.Contains("no longer in the results")), "a pick that no longer matches gives an empty result with a note");
+
+            var refine = ApiPlanRefine.ToRefine(blocked, "transactions for vatsal", p => "/smart-search/results?pick=" + Uri.EscapeDataString(p.ToToken()));
+            Check(refine.TotalMatches == 12 && refine.Options.Count == 5 && refine.Message == blocked.Message, "refine block carries the message, total and options");
+            Check(refine.Options[0].Prompt == "transactions for John 1, MRN M1", "refined question replaces the search text with the chosen match");
+            Check(refine.Options[0].Pick == "c|clientId|1" && refine.Options[0].RerunUrl == "/smart-search/results?pick=c%7CclientId%7C1", "option has a pick token and a re-run URL");
+            var fallback = ApiPlanRefine.ToRefine(blocked, "billing please", _ => null);
+            Check(fallback.Options[1].Prompt == "billing please (John 2, MRN M2)" && fallback.Options[1].RerunUrl is null, "question without the search text gets the choice appended; no URL when none is given");
         }
         {
             // boundary: exactly 5 matches still runs

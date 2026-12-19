@@ -222,9 +222,39 @@ What the mapper (step 5) does with a block: return a response with no sections a
 Set `NarrowHint` on each lookup tool so the hint fits ("the full name or MRN", "the invoice number"). Log the block
 (tool, count, limit) in `ss.QueryLog` so you can see which searches are too broad and whether the limit needs to change.
 
-Optional follow-ups, if users hit this often:
-- Offer the first few matches as "Did you mean" choices using the existing `NameSuggestion` flow (needs the `seeds` re-run in step 7).
-- Raise `MaxForEach` per tool or per role, not globally.
+### Suggestions: let the user pick a match (implemented)
+
+A block is more useful with a way forward, so it also carries up to `MaxSuggestions` (default 5) matches:
+
+```csharp
+var result = await executor.ExecuteAsync(plan, ct);
+if (result.Blocked is { } block)
+{
+    var refine = ApiPlanRefine.ToRefine(block, question,
+        pick => $"/smart-search/results?queryId={ctx.QueryId}&pick={Uri.EscapeDataString(pick.ToToken())}");
+    return new SmartSearchResponse { QueryId = ctx.QueryId, Query = question, Layout = ResultLayout.Empty, Refine = refine };
+}
+```
+
+Each option has: `label` ("John Smith"), `detail` ("MRN 100245"), `prompt` (the refined question as text:
+"transactions for John Smith, MRN 100245"), `pick` (opaque token `stepId|output|value`) and `rerunUrl`.
+
+What happens when the user picks one:
+1. The UI re-runs the **stored plan** for the same `queryId` with `pick=<token>` (no Bedrock call).
+2. The controller parses it with `ApiPlanPick.TryParse` and calls `executor.ExecuteAsync(plan, [pick], ct)`.
+3. The executor runs the lookup again, keeps only the row whose key output equals the pick's value, and runs the rest of the plan for that one record.
+   If that record is no longer returned, the result is empty with a note.
+
+Rules:
+- Suggestions show only `displayable` outputs (name, MRN...), never SSN or note text. Add a short `label` to outputs that need one (`"label": "MRN"`).
+- The pick holds only a step id, an output name and an id. Validate on re-run that the step id belongs to the stored plan (the executor ignores picks for unknown steps).
+- If a tool has no key output (no `{"$item": ...}` argument), options have no pick; the UI then runs `prompt` as a new search.
+- The same plan and permission checks run again on the re-run, with the current user's token.
+
+Wire-up still needed: add a `Pick` property to `SearchRequest`, read it in `SmartSearchController.Results`, and pass it to the API plan path.
+The Razor path already renders `_Refine.cshtml` and `smart-search.js` handles `[data-ss-refine]`. The JavaScript renderer shows the same block and raises a `refine` event.
+
+Optional: raise `MaxForEach` per tool or per role, not globally.
 
 ## 5. Show the result: map it into the existing view pipeline
 
@@ -277,8 +307,8 @@ only for APIs where it matters, using a `paging` block in the tool definition (s
 - `IntentCode = 'ApiPlan'`, `IntentJson = plan JSON`, plus input/output tokens, planner time, total API time, step count, error count.
 - **Never store API response data.** Store the plan and the resolved ids of the lookup step only (they are ids, not content).
 - A layout change or re-run executes the stored plan again with the current user's token and permissions, **without calling Bedrock**.
-- To pin a "Did you mean" choice, add `ExecuteAsync(plan, seeds)` where `seeds` replaces the lookup step's rows with the chosen client.
-  (Not built yet. It is a small change: skip the step, use the seeded rows as that step's result.)
+- A "too many matches" choice is pinned with `ExecuteAsync(plan, picks, ct)` (see step 4): the lookup runs again and only the chosen row is kept.
+  Store the plan JSON; the pick arrives with the next request.
 - Re-validate the stored plan before every re-run (permissions and the tool catalog may have changed), and only let the user who created
   a query id re-run it.
 
@@ -356,7 +386,7 @@ Starter questions: "transactions for vatsal", "last transactions for vatsl" (typ
 ## Known gaps in the current code
 
 - No automatic lookup-step insertion: a missing lookup is rejected with a repair hint (the model fixes it in the repair round).
-- No `seeds` re-run overload yet (step 7), so a "Did you mean" pick after a block is not built; the user simply searches again.
+- `SearchRequest` and the controller do not accept `pick` yet (step 4, wire-up).
 - Sorting of merged rows across clients is not done; rows are in lookup order. Add a `sortBy` to the plan output if needed.
 - Attach property names (`as`) can overwrite a field of the same name on the API row. Choose `as` names that APIs do not use (`client`).
 - Dot paths only (`data.items`, `client.name`). Array indexing is not supported.
