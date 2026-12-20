@@ -1,0 +1,11 @@
+@model InventoryItem
+<tr id="inventory-@Model.Id" data-quantity="@Model.Quantity" data-reorder="@Model.ReorderLevel">
+    <td>@Model.Name</td>
+    <td>@Model.Quantity</td>
+    <td>@Model.ReorderLevel</td>
+    <td class="row-actions">
+        <a hx-get="/dashboard/editinventoryitem/@Model.Id" hx-target="#inventory-@Model.Id" hx-swap="outerHTML">Edit</a>
+        <a hx-delete="/dashboard/deleteinventoryitem/@Model.Id" hx-target="#inventory-@Model.Id" hx-swap="outerHTML"
+           hx-confirm="Remove @Model.Name?">Delete</a>
+    </td>
+</tr>

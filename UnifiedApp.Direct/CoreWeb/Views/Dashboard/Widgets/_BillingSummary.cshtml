@@ -1,0 +1,26 @@
+@model List<BillingStatusSummary>
+<article class="widget" data-page-script="/js/widgets/widget-billing-summary.js">
+    <div class="widget-header">
+        <h2>Billing Summary by Status</h2>
+        <div class="widget-actions">
+            <button type="button" class="btn-sm export-btn">Export CSV</button>
+        </div>
+    </div>
+    <table class="grid">
+        <thead><tr><th>Status</th><th>Count</th><th>Amount</th></tr></thead>
+        <tbody>
+            @foreach (var b in Model)
+            {
+                <tr data-amount="@b.Amount">
+                    <td>@b.Status</td>
+                    <td>@b.Count</td>
+                    <td>&#8377;@b.Amount.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr><td>Total</td><td></td><td>&#8377;<span id="billing-summary-total">0</span></td></tr>
+        </tfoot>
+    </table>
+    <div class="widget-foot">Own JS: computes the total footer client-side, plus CSV export.</div>
+</article>
