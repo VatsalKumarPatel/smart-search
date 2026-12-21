@@ -1,0 +1,24 @@
+@model List<InvoiceSummary>
+<article class="widget" data-page-script="/js/widgets/widget-invoices-export.js">
+    <div class="widget-header">
+        <h2>Outstanding Invoices</h2>
+        <div class="widget-actions">
+            <button type="button" class="btn-sm export-btn">Export CSV</button>
+        </div>
+    </div>
+    <table class="grid">
+        <thead><tr><th>Invoice #</th><th>Client</th><th>Status</th><th>Amount</th></tr></thead>
+        <tbody>
+            @foreach (var inv in Model)
+            {
+                <tr>
+                    <td>@inv.Id</td>
+                    <td>@inv.Client</td>
+                    <td><span class="badge @(inv.Status == "Overdue" ? "off" : "warn")">@inv.Status</span></td>
+                    <td>&#8377;@inv.Amount.ToString("N0")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Own JS: exports the visible rows to CSV client-side (no server call).</div>
+</article>

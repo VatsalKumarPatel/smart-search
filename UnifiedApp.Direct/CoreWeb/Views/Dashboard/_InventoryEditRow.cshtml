@@ -1,0 +1,11 @@
+@model InventoryItem
+<tr id="inventory-@Model.Id">
+    <td><input name="name" value="@Model.Name" /></td>
+    <td><input name="quantity" type="number" min="0" value="@Model.Quantity" style="width:70px" /></td>
+    <td><input name="reorderLevel" type="number" min="0" value="@Model.ReorderLevel" style="width:90px" /></td>
+    <td class="row-actions">
+        <a hx-post="/dashboard/updateinventoryitem/@Model.Id" hx-include="closest tr"
+           hx-target="#inventory-@Model.Id" hx-swap="outerHTML">Save</a>
+        <a hx-get="/dashboard/inventoryrow/@Model.Id" hx-target="#inventory-@Model.Id" hx-swap="outerHTML">Cancel</a>
+    </td>
+</tr>

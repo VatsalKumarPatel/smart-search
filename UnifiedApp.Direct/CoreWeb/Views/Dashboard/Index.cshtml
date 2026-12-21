@@ -1,0 +1,22 @@
+@model DashboardViewModel
+@{ ViewData["Title"] = "Dashboard"; }
+<section class="dashboard">
+    <h1>Dashboard</h1>
+    <div class="tag">CoreWeb &rsaquo; Dashboard &mdash; 10 widgets, each its own partial view + its own JS module</div>
+    <p>Every card below is an independent partial view declaring its own <code>data-page-script</code>.
+       The shell mounts all ten on arrival and unmounts all ten the moment you navigate away &mdash;
+       open the console and watch each widget's own mount/unmount log line.</p>
+
+    <div class="widget-grid">
+        <partial name="Widgets/_RecentPatients" model="Model.RecentPatients" />
+        <partial name="Widgets/_TodaysAppointments" model="Model.TodaysAppointments" />
+        <partial name="Widgets/_DepartmentOccupancy" model="Model.Occupancy" />
+        <partial name="Widgets/_UpcomingFollowUps" model="Model.FollowUps" />
+        <partial name="Widgets/_SystemNotices" model="Model.Notices" />
+        <partial name="Widgets/_OutstandingInvoices" model="Model.OutstandingInvoices" />
+        <partial name="Widgets/_RecentMedicalRecords" model="Model.RecentRecords" />
+        <partial name="Widgets/_BillingSummary" model="Model.BillingByStatus" />
+        <partial name="Widgets/_StaffOnDuty" model="Model.Staff" />
+        <partial name="Widgets/_InventorySupplies" model="Model.Inventory" />
+    </div>
+</section>

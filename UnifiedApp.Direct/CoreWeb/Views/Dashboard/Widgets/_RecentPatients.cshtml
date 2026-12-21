@@ -1,0 +1,23 @@
+@model List<PatientSummary>
+<article class="widget" data-page-script="/js/widgets/widget-recent-patients.js">
+    <div class="widget-header">
+        <h2>Recent Patients</h2>
+        <div class="widget-actions">
+            <input type="search" class="widget-filter" placeholder="Filter by name&hellip;" />
+        </div>
+    </div>
+    <table class="grid">
+        <thead><tr><th>Name</th><th>Status</th><th>Last Visit</th></tr></thead>
+        <tbody>
+            @foreach (var p in Model)
+            {
+                <tr data-name="@p.Name">
+                    <td>@p.Name</td>
+                    <td><span class="badge @(p.Status == "Active" ? "on" : "off")">@p.Status</span></td>
+                    <td>@p.LastVisit</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    <div class="widget-foot">Own JS: client-side name filter, no server round trip.</div>
+</article>

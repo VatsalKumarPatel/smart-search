@@ -1,0 +1,22 @@
+@{
+    ViewData["Title"] = "Home";
+    string H(string name) => Context.Request.Headers.TryGetValue(name, out var v) ? v.ToString() : "(not sent)";
+}
+<h2>Welcome</h2>
+<p>This is a separate, older application. It has its own look, full-page navigation and
+   classic form posts. The shell shows it in an iframe.</p>
+<p><a asp-controller="Orders" asp-action="Index">View orders &raquo;</a></p>
+
+<h3>What this app receives on its own subdomain</h3>
+<table class="legacy-table">
+    <tr><th>Host header</th><td>@Context.Request.Host</td></tr>
+    <tr><th>PathBase</th><td>@Context.Request.PathBase</td></tr>
+    <tr><th>X-Forwarded-For</th><td>@H("X-Forwarded-For")</td></tr>
+    <tr><th>X-Forwarded-Proto</th><td>@H("X-Forwarded-Proto")</td></tr>
+    <tr><th>X-Forwarded-Host</th><td>@H("X-Forwarded-Host")</td></tr>
+    <tr><th>Visits (cookie)</th><td>@ViewData["Visits"]</td></tr>
+</table>
+<p class="legacy-note">There is no proxy in between, so Host is this app's own address
+   (<b>legacy.localtest.me:5005</b> locally, <b>legacy.myapp.com</b> in production). In production,
+   X-Forwarded-Proto from the load balancer should say <b>https</b>. The visit counter going up
+   shows cookies work inside the iframe.</p>

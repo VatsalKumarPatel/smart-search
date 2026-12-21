@@ -1,0 +1,17 @@
+@model StaffMember
+<tr id="staff-@Model.Id">
+    <td><input name="name" value="@Model.Name" /></td>
+    <td><input name="role" value="@Model.Role" /></td>
+    <td>
+        <select name="shift">
+            <option value="Morning">Morning</option>
+            <option value="Evening">Evening</option>
+            <option value="Night">Night</option>
+        </select>
+    </td>
+    <td class="row-actions">
+        <a hx-post="/dashboard/updatestaff/@Model.Id" hx-include="closest tr"
+           hx-target="#staff-@Model.Id" hx-swap="outerHTML">Save</a>
+        <a hx-get="/dashboard/staffrow/@Model.Id" hx-target="#staff-@Model.Id" hx-swap="outerHTML">Cancel</a>
+    </td>
+</tr>
