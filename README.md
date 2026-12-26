@@ -181,3 +181,16 @@ These interfaces are defined, but they have no implementation in this package:
 - The database is SQL Server 2019 or later. `TenantId` and `UserId` are `int`, and `ClientId` / `VisitId` are `bigint`. Adjust these types to match your tables.
 - The deep-link routes in the preview (`/Client/{id}/Chart`, `/Client/{clientId}/Visit/{id}`) are placeholders. Real links come from `LinkGenerator` in each module, so they always match your existing routes.
 - `QueryLog.RawTextEncrypted` assumes the app encrypts the prompt before storing it. You can switch that column to Always Encrypted if you prefer.
+
+## Run it with a Bedrock API key
+
+`src/SmartSearch.Host` is a small runnable host. It calls Bedrock with a Bedrock API key (bearer token) and needs no SQL Server:
+question -> Bedrock plan -> validator -> compiled SQL, shown on a web page.
+
+```powershell
+$env:AWS_BEARER_TOKEN_BEDROCK = "<your Bedrock API key>"   # or: dotnet user-secrets set Bedrock:ApiKey <key> --project src/SmartSearch.Host
+dotnet run --project src/SmartSearch.Host                  # http://localhost:5080
+```
+
+Region and model are in `src/SmartSearch.Host/appsettings.json` (`Bedrock:Region`, `Bedrock:ModelId`). The model or inference
+profile must be enabled for your key in that region. `GET /health` shows whether a key is configured. Never commit the key.
