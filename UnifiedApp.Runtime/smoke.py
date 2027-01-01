@@ -27,10 +27,24 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     base = "http://localhost:5310"
+    traffic = []
+    page.on("request", lambda request: traffic.append(request.url))
     page.goto(base)
     expect(page.locator("#health")).to_have_text("4 of 4 streams connected")
     page.evaluate("window.initialHeader = document.querySelector('header')")
     assert page.evaluate("window.scrollY") == 0
+    for port, (app, titles) in enumerate(modules.items(), 5311):
+        origin = f"http://localhost:{port}"
+        for index, title in enumerate(titles):
+            suffix = "/" + title.lower() if index else ""
+            expected = f"{origin}/work/{app.lower()}{suffix}"
+            expect(page.locator("#modules").get_by_text(title, exact=True)).to_have_attribute("href", expected)
+    # Deny further shell traffic before the very first lazy controls import.
+    blocked = []
+    def deny_shell(route):
+        blocked.append(route.request.url)
+        route.abort()
+    page.route(base + "/**", deny_shell)
     peer = browser.new_page()
     peer.on("pageerror", lambda e: errors.append(str(e)))
     peer.goto("http://localhost:5312" + "/work/billing")
@@ -109,6 +123,20 @@ with sync_playwright() as pw:
         expect(solo.locator("h1")).to_have_text(titles[-1])
         solo.close()
         print(host, "standalone passed")
+    assert not blocked, blocked
+    for port in range(5311, 5315):
+        origin = f"http://localhost:{port}"
+        assert origin + "/events" in traffic
+        for path in ["/views/", "/api/", "/dist/page-"]:
+            assert any(url.startswith(origin + path) for url in traffic), (origin, path)
+    assert len([url for url in traffic if "/dist/grid-" in url]) == 1
+    assert len([url for url in traffic if "/dist/page-" in url]) == 4
+    print("12 direct links, 4 page imports, 1 controls import, 0 shell requests after startup")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.locator("#direct").check()
+    page.locator("#modules").get_by_text("Refunds", exact=True).click()
+    expect(page).to_have_url("http://localhost:5312/work/billing/refunds")
+    expect(page.locator("h1")).to_have_text("Refunds")
     assert not errors, errors
     browser.close()
     print("Direct SSE, conflict, history and lifecycle passed")

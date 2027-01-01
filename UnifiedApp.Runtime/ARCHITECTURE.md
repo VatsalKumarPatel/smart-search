@@ -10,7 +10,7 @@ The cost of moving shared UI out of NuGet is a wider failure impact. A platform 
 
 | Current problem or hypothesis | Proposed change | Evidence to collect |
 | --- | --- | --- |
-| Common Razor UI copied into each release through a shared package | Serve the shell and shared controls from Platform | Count consuming app rebuilds for a theme change |
+| Common Razor UI copied into each release through a shared package | Serve the shell centrally and mirror its pinned controls asset | Count consuming app rebuilds for a theme change |
 | Synchronous Kendo loading delays parsing of HTML | Remove inline dependencies where migrated, schedule scripts in order | Compare HTML parse stalls, first paint and main-thread work |
 | Full navigation creates a fresh JS context | Replace the business outlet, retain the document | Count document loads and library evaluations |
 | Kendo wrappers resize after hydration | Reserve space using final theme dimensions | Inspect layout shift sources and CLS |
@@ -49,6 +49,14 @@ sequenceDiagram
 CoreApp and Clinical follow the same pattern. The browser handles navigation under the platform origin. A full reload requests the shell again. Each app owns its assets and endpoints. There is no request forwarding by Platform. A streaming-aware proxy is viable elsewhere, but this pilot deliberately leaves it out.
 
 The sample uses fixed route and origin mappings. A new business route requires a shell change today. For larger estates, keep an approved registry of origins and let each publish menu definitions and supported routes. Match route prefixes to the owning origin and reject collisions. Resolve module-relative URLs against that origin. Never accept an executable URL from user input.
+
+## Which requests reach port 5310?
+
+A physical URL, a browser history entry and a network request are different things. Every business link includes its owning origin. In unified mode NavigationManager intercepts only registered destinations and updates the path using same-origin history. PageLoader requests the manifest and Razor fragment on the business host. ResourceManager imports that host's JavaScript. API reads, writes and streams go directly to the same service. Opening the URL in a new tab uses the business host's MVC document. Switching the address bar between ports necessarily creates a new document, so that mode trades away persistent widgets and stream reuse.
+
+The build emits the same fingerprinted grid and Kendo bundle on each host. The shell embeds the expected path. The first compatible remote supplies that bundle, and all later pages share the same promise. During a mixed release a different or missing fingerprint makes the shell use its own pinned asset. The shell is still required for initial unified entry, full refresh, and that version fallback. If the matching remote cannot serve its advertised file the page exposes Retry. Never publish a manifest before its assets are available.
+
+The browser test blocks 5310 after bootstrap, then visits all twelve business pages, checks the four original streams and counts network requests for controls and application scripts. This verifies request routing on matching builds. It does not measure production throughput or prove a particular server was overloaded.
 
 ## Build and release boundaries
 

@@ -8,11 +8,16 @@ const common = {
     format: "esm", target: "es2022", bundle: true, minify: true,
     entryNames: "[name]-[hash]", metafile: true
 };
-// A standalone build carries a local shell. Unified navigation only requests
-// the remote module and template from each business host.
+// Produce one byte-identical controls bundle for every host. Inject its
+// fingerprint into the shell so the first app can supply the shared runtime.
+const grid = await build({
+    ...common, entryPoints: ["Client/grid.ts"], outdir: "dist", write: false,
+    alias: {jquery: process.cwd() + "/node_modules/jquery/dist/jquery.js"}
+});
+const controls = "/dist/" + basename(grid.outputFiles[0].path);
 const shell = await build({
     ...common, entryPoints: ["Client/shell.ts", "Client/theme.css"],
-    alias: {jquery: process.cwd() + "/node_modules/jquery/dist/jquery.js"}, splitting: true, chunkNames: "lib-[hash]",
+    define: {GRID_ASSET: JSON.stringify(controls)},
     outdir: "dist", write: false
 });
 for (const app of targets.length ? targets : apps) {
@@ -20,7 +25,7 @@ for (const app of targets.length ? targets : apps) {
     const outdir = app + "/wwwroot/dist";
     await mkdir(outdir, {recursive: true});
     const assets = {host: app};
-    for (const file of shell.outputFiles) {
+    for (const file of [...shell.outputFiles, ...grid.outputFiles]) {
         const name = basename(file.path);
         if (name.startsWith("shell-")) assets.module = "/dist/" + name;
         if (name.startsWith("theme-")) assets.css = "/dist/" + name;
@@ -31,7 +36,7 @@ for (const app of targets.length ? targets : apps) {
     const result = await build({...common, entryPoints: [app + "/page.ts"], outdir});
     const pages = JSON.parse(await readFile(app + "/pages.json", "utf8"));
     const manifest = {
-        contract: "3", module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
+        contract: "3", controls, module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
         views: Object.fromEntries(pages.map(({key}) => [key, "/views/" + key]))
     };
     await writeFile(outdir + "/manifest.json", JSON.stringify(manifest));

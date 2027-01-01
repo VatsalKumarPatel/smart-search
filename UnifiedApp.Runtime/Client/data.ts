@@ -31,6 +31,7 @@ export class Service {
         this.endpoint = origin + "/api/" + this.key;
     }
 
+    get href() { return this.origin + this.route; }
     get key() { return this.label.toLowerCase(); }
 
     get subscribed() {
@@ -83,7 +84,7 @@ export class Application {
     }
 
     get online() { return this.pages[0].online; }
-    get route() { return this.pages[0].route; }
+    get href() { return this.pages[0].href; }
 
     connect() {
         this.source = new EventSource(this.origin + "/events");

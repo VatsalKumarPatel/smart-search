@@ -33,6 +33,21 @@ Standalone mode has its own overview, navigation and one SSE connection. The com
 
 The four business projects each serve a standalone Razor entry point plus three controller-rendered Razor partial views, a TypeScript page factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
 
+## Verify direct links and JavaScript loading
+
+1. Open the [combined dashboard](http://localhost:5310), then hover over Payments or copy its link. The link points to [Billing on 5312](http://localhost:5312/work/billing/payments). The same rule applies to dashboard cards, recent items, the sidebar and Runtime.
+2. A normal click keeps SPA mode active. The address bar stays on the shell origin because the document and its header stay mounted. The history entry changes locally. In DevTools Network inspect the actual requests to 5312 for the manifest, controller HTML, page module, API and event stream. Try blocking requests to 5310 **after** the dashboard loads.
+3. Select **Open apps directly** in the header to let a business link navigate to its own port. This loads a new document and its standalone navigation. Browser Back returns to the platform. Ctrl/Cmd-click or Open in new tab also follows the real URL. Leave the checkbox clear to reuse the current document.
+4. Open all four apps in SPA mode and select **Runtime**. The script list shows four remote page modules plus a single shared controls bundle. Visiting a second page in the same app reuses its module and creates a fresh page instance.
+
+| TypeScript class | Responsibility |
+| --- | --- |
+| [NavigationManager](Client/runtime/NavigationManager.ts) | Handles normal, direct and modified clicks, Back and Forward |
+| [PageLoader](Client/runtime/PageLoader.ts) | Resolves the owning app manifest and loads its view and scripts concurrently |
+| [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending imports, caches modules by full URL, tracks reuse and owns one controls runtime |
+| [ViewManager](Client/runtime/ViewManager.ts) | Fetches a Razor fragment directly and checks its page identifier before mounting |
+| [LifecycleManager](Client/runtime/LifecycleManager.ts) | Cancels stale navigation and disposes the active instance before the next mount |
+
 ## MVC view ownership
 
 Both modes fetch the same HTML from the business controller. For example, loading [unified Refunds](http://localhost:5310/work/billing/refunds) or [standalone Refunds](http://localhost:5312/work/billing/refunds) requests [Billing's Razor fragment](http://localhost:5312/views/refunds). Inspect that last URL directly to see server-rendered HTML without the shell. Open the full page to interact with Kendo and CRUD.
@@ -82,7 +97,7 @@ Set `CHROMIUM` to an installed Chromium executable if preferred. The test create
 
 [Controls](Client/controls.ts) initializes real **Kendo UI Core** widgets. The shared grid uses a Kendo Button for Add and a DropDownList for filtering. Forms use TextBox, DropDownList and NumericTextBox for monetary amounts. Data rows, search, sorting and pagination use our own HTML table implementation. The commercial Telerik Grid is outside this demo.
 
-The shell dynamically imports [Grid](Client/grid.ts) on first CRUD navigation. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
+The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. If its fingerprint differs, the shell supplies the pinned build instead. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
 
 Each project's `page.ts` is a typed factory. Its `pages.json` supplies field labels, status options and monetary validation shared between frontend and server. The four servers use the same [MVC scaffolding](Services/Workspace.cs), with a separate store and concurrency revisions per collection. For example, Billing exposes `/api/invoices`, `/api/payments` and `/api/refunds`. The old single-list `/api/items` route has been replaced.
 

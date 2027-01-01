@@ -70,3 +70,6 @@ dialog .k-input-inner{margin:0}
 dialog .k-animation-container{z-index:10}
 dialog{overflow:visible}
 @media(max-width:950px){#modules{display:contents}nav a{white-space:nowrap}}
+header .direct{display:flex;width:auto;align-items:center;gap:7px;margin:0;font-size:13px;cursor:pointer}
+header .direct input{margin:0;width:16px;height:16px;accent-color:#007568}
+.sources code{display:block;overflow-wrap:anywhere;font-size:13px;padding:5px 0;color:var(--accent)}
