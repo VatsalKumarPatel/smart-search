@@ -50,6 +50,8 @@ The four business projects each serve a standalone Razor entry point plus three 
 
 ## MVC view ownership
 
+[How one Razor partial powers 12 CRUD pages](CRUD-WALKTHROUGH.md) traces an invoice from its controller through `_CrudTable`, TypeScript initialization, a two-tab edit and widget disposal.
+
 Both modes fetch the same HTML from the business controller. For example, loading [unified Refunds](http://localhost:5310/work/billing/refunds) or [standalone Refunds](http://localhost:5312/work/billing/refunds) requests [Billing's Razor fragment](http://localhost:5312/views/refunds). Inspect that last URL directly to see server-rendered HTML without the shell. Open the full page to interact with Kendo and CRUD.
 
 | Project | Controller | Razor views | HTML routes |

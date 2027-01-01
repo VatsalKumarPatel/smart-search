@@ -68,6 +68,8 @@ The browser test blocks 5310 after bootstrap, then visits all twelve business pa
 
 ## MVC rendering and cache boundaries
 
+[How one Razor partial powers 12 CRUD pages](CRUD-WALKTHROUGH.md) traces an invoice from its controller through `_CrudTable`, TypeScript initialization, a two-tab edit and widget disposal.
+
 The entry controller returns the full Razor document on initial navigation or deep-link refresh. Each feature controller has three named actions returning typed partial views. The browser resolves the selected view through the service manifest and validates the expected route and page key before mounting. HTML, the app-specific module and the shared grid chunk load in parallel. The grid enhances the existing Razor markup and fills the table body from the API snapshot.
 
 Only the hashed JavaScript and CSS use immutable caching. MVC fragments contain no records, tokens or user-specific markup and are private-cacheable for 60 seconds in the demo. Replace that policy with no-store when introducing user-specific content. Keep markup compatible through the cache window or change the contract and route together. Unlike platform-only styling updates, a shared Razor partial change needs a rebuild of each host that compiles it. A feature-specific view update requires only its owning MVC host.
