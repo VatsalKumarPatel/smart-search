@@ -2,10 +2,25 @@
 import os
 from playwright.sync_api import sync_playwright, expect
 
+modules = {
+    "CoreApp": ["Team", "Departments", "Locations"],
+    "Billing": ["Invoices", "Payments", "Refunds"],
+    "Medical": ["Records", "Prescriptions", "Tests"],
+    "Clinical": ["Visits", "Referrals", "Tasks"],
+}
+
+def fill_detail(page, value):
+    field = page.locator('dialog [name=detail]:visible, dialog .k-numerictextbox input:visible')
+    field.click()
+    page.keyboard.press("ControlOrMeta+a")
+    page.keyboard.type(value)
+    page.keyboard.press("Tab")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page()
-    page.set_default_timeout(6000)
+    page.set_default_timeout(12000)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
     base = "http://localhost:5310"
@@ -14,23 +29,29 @@ with sync_playwright() as pw:
     page.evaluate("window.initialHeader = document.querySelector('header')")
     assert page.evaluate("window.scrollY") == 0
     peer = browser.new_page()
-    peer.goto(base + "/work/billing")
+    peer.on("pageerror", lambda e: errors.append(str(e)))
+    peer.goto("http://localhost:5312" + "/work/billing")
     expect(peer.locator("tbody tr")).to_have_count(5)
-    for title in ["Team", "Invoices", "Records", "Visits"]:
+    for title in sum(modules.values(), []):
         page.locator("nav").get_by_text(title, exact=True).click()
         page.locator("#new").click()
         page.locator('[name=name]').fill("Smoke <item>")
-        page.locator('[name=detail]').fill("25")
+        fill_detail(page, "25")
+        if title == "Payments":
+            page.locator("dialog .k-dropdownlist").click()
+            page.get_by_role("option", name="Processing", exact=True).click()
         page.get_by_text("Save", exact=True).click()
         expect(page.locator("dialog")).not_to_be_visible()
         page.locator("[type=search]").fill("Smoke")
         expect(page.locator("tbody")).to_contain_text("Smoke <item>")
+        if title == "Payments":
+            expect(page.locator("tbody")).to_contain_text("Processing")
         if title == "Invoices":
             expect(peer.locator("tbody")).to_contain_text("Smoke <item>")
             peer.get_by_text("Edit", exact=True).first.click()
         expect(page.locator("tbody tr")).to_have_count(1)
         page.get_by_text("Edit", exact=True).click()
-        page.locator('[name=detail]').fill("27")
+        fill_detail(page, "27")
         page.get_by_text("Save", exact=True).click()
         expect(page.locator("tbody")).to_contain_text("27")
         if title == "Invoices":
@@ -42,9 +63,9 @@ with sync_playwright() as pw:
         expect(page.locator("#results")).to_contain_text("No matching items")
         print(title, "CRUD passed")
     page.go_back()
-    expect(page.locator("h1")).to_have_text("Records")
+    expect(page.locator("h1")).to_have_text("Referrals")
     page.go_forward()
-    expect(page.locator("h1")).to_have_text("Visits")
+    expect(page.locator("h1")).to_have_text("Tasks")
     page.get_by_text("Runtime", exact=True).click()
     expect(page.locator("main")).to_contain_text("1 active")
     expect(page.locator("main")).to_contain_text("4 distinct")
@@ -57,10 +78,28 @@ with sync_playwright() as pw:
     expect(page.locator("h1")).to_have_text("Invoices")
     page.locator("#next").click()
     expect(page.locator(".pages")).to_contain_text("6–8")
-    page.locator("select").select_option("Paid")
+    page.locator(".filters .k-dropdownlist").click()
+    page.get_by_role("option", name="Paid").click()
     expect(page.locator("tbody tr")).to_have_count(3)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    for port, (host, titles) in enumerate(modules.items(), 5311):
+        solo = browser.new_page()
+        solo.on("pageerror", lambda e: errors.append(str(e)))
+        origin = f"http://localhost:{port}"
+        solo.on("request", lambda r: errors.append(r.url) if not r.url.startswith(origin + "/") else None)
+        solo.goto(origin)
+        expect(solo.locator("header")).to_contain_text(host)
+        expect(solo.locator("#health")).to_have_text("1 of 1 streams connected")
+        for title in titles:
+            solo.locator("nav").get_by_text(title, exact=True).click()
+            expect(solo.locator("h1")).to_have_text(title)
+            expect(solo.locator("tbody tr").first).to_be_visible()
+            expect(solo.locator(".filters .k-dropdownlist")).to_be_visible()
+        solo.reload()
+        expect(solo.locator("h1")).to_have_text(titles[-1])
+        solo.close()
+        print(host, "standalone passed")
     assert not errors, errors
     browser.close()
     print("Direct SSE, conflict, history and lifecycle passed")

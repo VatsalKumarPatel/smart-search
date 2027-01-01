@@ -21,30 +21,28 @@ export class Service {
     ready = false;
     private cursor = "";
     private pending?: AbortController;
-    private source?: EventSource;
+    readonly endpoint: string;
 
     constructor(readonly name: string, readonly label: string, readonly focus: string,
-                port: number, private notify: (message?: string) => void) {
-        this.origin = "http://localhost:" + port;
-        this.route = "/work/" + name.toLowerCase();
+                origin: string, readonly primary: boolean,
+                private notify: (message?: string) => void) {
+        this.origin = origin;
+        this.route = "/work/" + name.toLowerCase() + (primary ? "" : "/" + this.key);
+        this.endpoint = origin + "/api/" + this.key;
     }
 
-    connect() {
-        this.source = new EventSource(this.origin + "/events");
-        this.source.onmessage = event => {
-            this.online = true;
-            if (event.data !== this.cursor) void this.refresh();
-            this.notify();
-        };
-        this.source.onerror = () => {
-            this.online = false;
-            this.notify();
-        };
-        void this.refresh();
+    get key() { return this.label.toLowerCase(); }
+
+    get subscribed() {
+        return this.primary || document.body.dataset.host !== "Platform" || location.pathname === this.route;
+    }
+
+    receive(cursor?: string) {
+        this.online = !!cursor;
+        if (this.subscribed && cursor && cursor !== this.cursor) void this.refresh();
     }
 
     disconnect() {
-        this.source?.close();
         this.pending?.abort();
         this.online = false;
     }
@@ -53,7 +51,7 @@ export class Service {
         this.pending?.abort();
         const request = this.pending = new AbortController();
         try {
-            const res = await fetch(this.origin + "/api/items", {signal: request.signal});
+            const res = await fetch(this.endpoint, {signal: request.signal});
             if (!res.ok) throw Error();
             const snapshot = await res.json();
             if (request.signal.aborted) return;
@@ -61,12 +59,48 @@ export class Service {
             this.rows = snapshot.rows;
             this.cursor = snapshot.cursor;
             this.ready = true;
-            this.notify(changed ? `${this.name} synced · ${this.rows.length} items` : undefined);
+            this.notify(changed ? `${this.label} synced · ${this.rows.length} items` : undefined);
         } catch {
             if (!request.signal.aborted) {
                 this.ready = false;
                 this.notify();
             }
         }
+    }
+}
+
+// One connection per application, even when it has several workspaces.
+export class Application {
+    private source?: EventSource;
+    readonly pages: Service[];
+    readonly origin: string;
+
+    constructor(readonly name: string, port: number, labels: string[], focus: string[],
+                private notify: () => void) {
+        this.origin = document.body.dataset.host === name ? location.origin : "http://localhost:" + port;
+        this.pages = labels.map((label, i) =>
+            new Service(name, label, focus[i], this.origin, i === 0, notify));
+    }
+
+    get online() { return this.pages[0].online; }
+    get route() { return this.pages[0].route; }
+
+    connect() {
+        this.source = new EventSource(this.origin + "/events");
+        this.source.onmessage = e => {
+            const cursors = JSON.parse(e.data);
+            this.pages.forEach(page => page.receive(cursors[page.key]));
+            this.notify();
+        };
+        this.source.onerror = () => {
+            this.pages.forEach(page => page.receive());
+            this.notify();
+        };
+        this.pages.filter(page => page.subscribed).forEach(page => void page.refresh());
+    }
+
+    disconnect() {
+        this.source?.close();
+        this.pages.forEach(page => page.disconnect());
     }
 }

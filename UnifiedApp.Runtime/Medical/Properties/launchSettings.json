@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Medical": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5313",
+      "launchBrowser": false
+    }
+  }
+}

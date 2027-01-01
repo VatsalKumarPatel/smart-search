@@ -1,8 +1,8 @@
-using Microsoft.AspNetCore.Mvc;
-
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllersWithViews();
+builder.Services.AddResponseCompression();
 var app = builder.Build();
+app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/dist"), branch => branch.UseResponseCompression());
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
@@ -10,16 +10,3 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.MapControllers();
 app.Run();
-
-public sealed class HomeController(IWebHostEnvironment env) : Controller
-{
-    [HttpGet("/")]
-    [HttpGet("/work/{module}")]
-    public IActionResult Index()
-    {
-        Response.Headers.CacheControl = "no-store";
-        var path = Path.Combine(env.WebRootPath, "dist", "manifest.json");
-        return View(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(
-            System.IO.File.ReadAllText(path)));
-    }
-}

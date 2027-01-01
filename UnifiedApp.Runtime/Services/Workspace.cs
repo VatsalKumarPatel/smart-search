@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 using System.ComponentModel.DataAnnotations;
 
 public record Entry(int Id, string Name, string Detail, string Status, int Revision, DateTimeOffset Updated);
@@ -12,7 +13,7 @@ public sealed class Edit
 
 // One isolated, process-local store per host. The revision is both a concurrency
 // token and a stream cursor. A delete also advances the cursor.
-public sealed class Workspace(string[] statuses, string[] seed)
+public sealed class Workspace(string collection, string[] statuses, bool money, string[] seed)
 {
     readonly Dictionary<int, Entry> rows = seed.Select((line, i) =>
     {
@@ -47,24 +48,46 @@ public sealed class Workspace(string[] statuses, string[] seed)
                 return new NoContentResult();
             }
             if (!statuses.Contains(input.Status)) return new BadRequestResult();
-            if (statuses.Contains("Paid") && (!decimal.TryParse(input.Detail, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount <= 0 || decimal.Round(amount, 2) != amount)) return new BadRequestResult();
+            if (money && (!decimal.TryParse(input.Detail, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount <= 0 || decimal.Round(amount, 2) != amount)) return new BadRequestResult();
             var key = id ?? ++next;
             var row = new Entry(key, input.Name.Trim(), input.Detail.Trim(), input.Status,
                 ++revision, DateTimeOffset.UtcNow);
             rows[key] = row;
-            return id is null ? new CreatedResult($"/api/items/{key}", row) : new OkObjectResult(row);
+            return id is null ? new CreatedResult($"/api/{collection}/{key}", row) : new OkObjectResult(row);
         }
     }
 }
 
-[ApiController, Route("api/items"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class ItemsController(Workspace store) : ControllerBase
+public record PageDefinition(string Key, string[] Statuses, bool Money);
+
+public sealed class Catalog(Dictionary<string, Workspace> stores)
 {
-    [HttpGet] public IActionResult List() => Ok(store.Snapshot());
-    [HttpGet("{id:int}")] public IActionResult Get(int id) => store.Find(id) is { } item ? Ok(item) : NotFound();
-    [HttpPost] public IActionResult Create(Edit input) => store.Write(null, input, 0);
-    [HttpPut("{id:int}")] public IActionResult Update(int id, Edit input) => store.Write(id, input, input.Revision);
-    [HttpDelete("{id:int}")] public IActionResult Delete(int id, int revision) => store.Write(id, null, revision);
+    public Workspace? Find(string key) => stores.GetValueOrDefault(key);
+    public string Cursors => JsonSerializer.Serialize(stores.ToDictionary(x => x.Key, x => x.Value.Cursor));
+}
+
+[ApiController, Route("api/{collection}"), ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class ItemsController(Catalog catalog) : ControllerBase
+{
+    [HttpGet]
+    public IActionResult List(string collection) =>
+        catalog.Find(collection) is { } store ? Ok(store.Snapshot()) : NotFound();
+
+    [HttpGet("{id:int}")]
+    public IActionResult Get(string collection, int id) =>
+        catalog.Find(collection)?.Find(id) is { } item ? Ok(item) : NotFound();
+
+    [HttpPost]
+    public IActionResult Create(string collection, Edit input) =>
+        catalog.Find(collection)?.Write(null, input, 0) ?? NotFound();
+
+    [HttpPut("{id:int}")]
+    public IActionResult Update(string collection, int id, Edit input) =>
+        catalog.Find(collection)?.Write(id, input, input.Revision) ?? NotFound();
+
+    [HttpDelete("{id:int}")]
+    public IActionResult Delete(string collection, int id, int revision) =>
+        catalog.Find(collection)?.Write(id, null, revision) ?? NotFound();
 
     [HttpGet("/events")]
     public async Task Events(CancellationToken token)
@@ -77,7 +100,7 @@ public sealed class ItemsController(Workspace store) : ControllerBase
         {
             do
             {
-                var cursor = store.Cursor;
+                var cursor = catalog.Cursors;
                 if (cursor == last && ++ticks % 15 != 0) continue;
                 await Response.WriteAsync(cursor == last ? ": heartbeat\n\n" : $"data: {cursor}\n\n", token);
                 await Response.Body.FlushAsync(token);
@@ -90,17 +113,25 @@ public sealed class ItemsController(Workspace store) : ControllerBase
 
 public static class DemoHost
 {
-    public static void Run(string[] args, string[] statuses, params string[] rows)
+    public static void Run(string[] args, Dictionary<string, string[]> seeds)
     {
         var builder = WebApplication.CreateBuilder(args);
-        builder.Services.AddSingleton(new Workspace(statuses, rows));
-        builder.Services.AddControllers();
+        var pages = JsonSerializer.Deserialize<PageDefinition[]>(
+            File.ReadAllText(Path.Combine(builder.Environment.ContentRootPath, "pages.json")),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            ?? throw new InvalidOperationException("Missing page definitions");
+        var catalog = new Catalog(pages.ToDictionary(page => page.Key,
+            page => new Workspace(page.Key, page.Statuses, page.Money, seeds[page.Key])));
+        builder.Services.AddSingleton(catalog);
+        builder.Services.AddControllersWithViews();
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
             .WithOrigins("http://localhost:5310")
             .WithMethods("GET", "POST", "PUT", "DELETE").WithHeaders("Content-Type")));
+        builder.Services.AddResponseCompression();
         var app = builder.Build();
         app.UseRouting();
         app.UseCors();
+        app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/dist"), branch => branch.UseResponseCompression());
         app.UseStaticFiles(new StaticFileOptions
         {
             OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =

@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="@Model["css"]">
     <script type="module" src="@Model["module"]"></script>
 </head>
-<body>
+<body data-host="@Model["host"]">
 <header>
     <a class="brand" href="/"><b>+</b> Harbor</a>
     <span>Operations workspace</span>
@@ -17,12 +17,8 @@
 </header>
 <div id="layout">
     <nav aria-label="Main">
-        <small>Workspace</small>
         <a href="/">Overview</a>
-        <a href="/work/coreapp">Team</a>
-        <a href="/work/billing">Invoices</a>
-        <a href="/work/medical">Records</a>
-        <a href="/work/clinical">Visits</a>
+        <div id="modules"></div>
         <small>Platform</small>
         <a href="/work/runtime">Runtime</a>
         <p>Synthetic data<br>Local demo • v1</p>

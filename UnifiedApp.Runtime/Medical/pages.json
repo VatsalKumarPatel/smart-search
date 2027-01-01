@@ -1,0 +1,41 @@
+[
+  {
+    "title": "Records",
+    "single": "record",
+    "name": "Record reference",
+    "detail": "Document type",
+    "statuses": [
+      "In review",
+      "Filed",
+      "Draft"
+    ],
+    "key": "records",
+    "money": false
+  },
+  {
+    "title": "Prescriptions",
+    "single": "prescription",
+    "name": "Prescription reference",
+    "detail": "Pharmacy",
+    "statuses": [
+      "Draft",
+      "Issued",
+      "Archived"
+    ],
+    "key": "prescriptions",
+    "money": false
+  },
+  {
+    "title": "Tests",
+    "single": "test",
+    "name": "Test reference",
+    "detail": "Laboratory",
+    "statuses": [
+      "Ordered",
+      "In progress",
+      "Reported"
+    ],
+    "key": "tests",
+    "money": false
+  }
+]

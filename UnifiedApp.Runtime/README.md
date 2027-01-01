@@ -15,17 +15,23 @@ npm start
 
 Wait for all five listening messages. Open [http://localhost:5310](http://localhost:5310) using the exact hostname. Ctrl+C stops the hosts. No reverse proxy, hosts-file entries, external CDN, Kendo subscription or database setup are required.
 
-For Visual Studio, run `npm ci` and `npm run build` first. Open `UnifiedApp.Runtime.sln` to inspect the five projects. Use `node start.mjs` for the matching ports and working directories. To debug a single app, run the projects separately with `dotnet run --no-build --project Billing --urls http://localhost:5312` and equivalent commands from the table. Avoid running the group launcher and individual hosts at the same time.
+## Standalone or unified
 
-| Project | Local port | Browser route | Responsibility |
-| --- | ---: | --- | --- |
-| Platform | 5310 | / and /work/runtime | MVC shell, lifecycle, activity, dashboard and grid |
-| CoreApp | 5311 | /work/coreapp | Team and duty status |
-| Billing | 5312 | /work/billing | Invoice amounts and payment status |
-| Medical | 5313 | /work/medical | Record references and review state |
-| Clinical | 5314 | /work/clinical | Visit references and scheduling state |
+For a single app, run one of the commands below after `npm ci`. Each command builds its local UI and starts one MVC server. The four business hosts work with Platform stopped. To launch the full demo use `npm start` instead, or run the five commands in separate terminals. Use one launcher per port.
 
-Each business project ships a template, a TypeScript page factory, a manifest, MVC API controllers and an SSE endpoint. Different ports create distinct origins locally. Production hostnames and authentication are outside this example.
+| Host | Start separately | Address | Pages |
+| --- | --- | --- | --- |
+| Platform | `npm run start:platform` | [5310](http://localhost:5310) | Combined overview, all twelve pages and Runtime |
+| CoreApp | `npm run start:coreapp` | [5311](http://localhost:5311) | Team, Departments, Locations |
+| Billing | `npm run start:billing` | [5312](http://localhost:5312) | Invoices, Payments, Refunds |
+| Medical | `npm run start:medical` | [5313](http://localhost:5313) | Records, Prescriptions, Tests |
+| Clinical | `npm run start:clinical` | [5314](http://localhost:5314) | Visits, Referrals, Tasks |
+
+Standalone mode has its own overview, navigation and one SSE connection. The combined overview focuses on Team, Invoices, Records and Visits. The remaining eight collections load on navigation. Platform can start with a subset of services online, but needs the appropriate host for each remote page. Run all five for the complete dashboard. Launch profiles set the port for each project. For Visual Studio, run `npm run build` once before starting individual projects in `UnifiedApp.Runtime.sln`. Rebuild TypeScript after changes.
+
+**Cross-check shared state.** Open [standalone Payments](http://localhost:5312/work/billing/payments) next to [unified Payments](http://localhost:5310/work/billing/payments). Create a payment on one side. Its status and amount appear on the other via the same Billing API and SSE cursor. Try editing from the other window. Payments, refunds and invoices are independent demonstration lists. Only invoices determine the dashboard balance.
+
+The four business projects each serve a standalone Razor entry point plus a versioned template, a TypeScript page factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
 
 ## Present the demo
 
@@ -33,7 +39,7 @@ Each business project ships a template, a TypeScript page factory, a manifest, M
 2. **Explain concurrent edits.** Open the same invoice for editing in both tabs. Save the first, then save the second. The stale form receives a conflict. Close and reopen it to get the new revision.
 3. **Show the shared UI.** Search Team, sort Records and filter Visits. Toggle Activity and use Back and Forward. Refresh a deep link. In DevTools Network, filter by `events` and point out the four direct connections. Internal navigation leaves the header and streams mounted.
 4. **Check ownership.** Visit all four modules and then Runtime. Show one active page and four distinct module URLs. Counters measure lifecycle calls. Use heap snapshots for a memory test.
-5. **Demonstrate a platform-only release.** Change the brand in `Platform/Views/Home/Index.cshtml` or the primary button styling in `Client/theme.css`. In a second terminal run `node build.mjs Platform`. CSS changes appear on a full refresh. Razor changes also require rebuilding and restarting Platform. The other four projects have no UI package to update.
+5. **Demonstrate a platform-only release.** Change the brand in `Platform/Views/Home/Index.cshtml` or the primary button styling in `Client/theme.css`. In a second terminal run `node build.mjs Platform`. CSS changes appear on a full refresh. Razor changes also require rebuilding and restarting Platform. The unified shell adopts this change without rebuilding any remote. Standalone hosts carry a local copy and need a rebuild to adopt the same styling.
 6. **Demonstrate a Billing-only release.** Edit the heading in `Billing/view.html`, run `node build.mjs Billing`, then leave and re-enter Invoices. Only the Billing manifest and changed asset URL need to change. Restore your edit and rebuild the same target. The build leaves older hashed files available.
 7. **Demonstrate failure recovery.** Block `http://localhost:5312/dist/manifest.json` in DevTools and navigate to Invoices. The platform shows a retry action. Other routes still work. Unblock the request and retry.
 
@@ -47,7 +53,7 @@ python -m playwright install chromium
 python smoke.py
 ```
 
-Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row in every app, checks cross-tab sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow.
+Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link and rejects requests to other origins.
 
 ## Implementation map
 
@@ -58,4 +64,12 @@ Set `CHROMIUM` to an installed Chromium executable if preferred. The test create
 - [Billing](Billing/page.ts) provides a small independently built remote. [Demo backend](Services/Workspace.cs) is linked as source into four hosts to avoid duplicating CRUD scaffolding. The hosts share no runtime data.
 - [Build](build.mjs) emits fingerprinted files into each host's own wwwroot. Generated assets are excluded from Git. Build assets **before** publishing a host, for example `node build.mjs Billing` followed by `dotnet publish Billing -c Release`.
 
-The grid uses browser controls. This demo has no proprietary Kendo implementation or Kendo timing results. See the architecture guide for the integration and benchmarking plan.
+## Kendo UI Core and TypeScript
+
+[Controls](Client/controls.ts) initializes real **Kendo UI Core** widgets. The shared grid uses a Kendo Button for Add and a DropDownList for filtering. Forms use TextBox, DropDownList and NumericTextBox for monetary amounts. Data rows, search, sorting and pagination use our own HTML table implementation. The commercial Telerik Grid is outside this demo.
+
+The shell dynamically imports [Grid](Client/grid.ts) on first CRUD navigation. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
+
+Each project's `page.ts` is a typed factory. Its `pages.json` supplies field labels, status options and monetary validation shared between frontend and server. The four servers use the same [MVC scaffolding](Services/Workspace.cs), with a separate store and concurrency revisions per collection. For example, Billing exposes `/api/invoices`, `/api/payments` and `/api/refunds`. The old single-list `/api/items` route has been replaced.
+
+Use [Kendo UI Core](https://github.com/telerik/kendo-ui-core) with the pinned npm dependencies. No CDN calls, license key or proprietary JS files are needed. Generated assets stay out of Git.

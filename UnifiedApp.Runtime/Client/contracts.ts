@@ -1,4 +1,6 @@
 export interface GridOptions {
+    key: string;
+    money: boolean;
     title: string;
     single: string;
     name: string;

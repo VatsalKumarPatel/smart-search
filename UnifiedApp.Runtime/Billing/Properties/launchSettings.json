@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Billing": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5312",
+      "launchBrowser": false
+    }
+  }
+}

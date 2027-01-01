@@ -1,15 +1,8 @@
 import type { Platform } from "../Client/contracts";
+import pages from "./pages.json";
 
-export function createPage(platform: Platform) {
-    return platform.createGrid({
-    "title": "Team",
-    "single": "team member",
-    "name": "Full name",
-    "detail": "Role",
-    "statuses": [
-        "On duty",
-        "Off duty",
-        "On leave"
-    ]
-});
+export function createPage(platform: Platform, key: string) {
+    const options = pages.find(page => page.key === key);
+    if (!options) throw Error("Unknown page");
+    return platform.createGrid(options);
 }

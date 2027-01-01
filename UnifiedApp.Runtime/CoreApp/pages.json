@@ -1,0 +1,41 @@
+[
+  {
+    "title": "Team",
+    "single": "team member",
+    "name": "Full name",
+    "detail": "Role",
+    "statuses": [
+      "On duty",
+      "Off duty",
+      "On leave"
+    ],
+    "key": "team",
+    "money": false
+  },
+  {
+    "title": "Departments",
+    "single": "department",
+    "name": "Department",
+    "detail": "Lead",
+    "statuses": [
+      "Open",
+      "Limited",
+      "Closed"
+    ],
+    "key": "departments",
+    "money": false
+  },
+  {
+    "title": "Locations",
+    "single": "location",
+    "name": "Site name",
+    "detail": "City",
+    "statuses": [
+      "Active",
+      "Opening",
+      "Inactive"
+    ],
+    "key": "locations",
+    "money": false
+  }
+]

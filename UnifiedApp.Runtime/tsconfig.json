@@ -5,7 +5,8 @@
     "moduleResolution": "Bundler",
     "strict": true,
     "noEmit": true,
-    "types": []
+    "resolveJsonModule": true,
+    "types": ["jquery","kendo-ui-core"]
   },
   "include": ["Client/*.ts", "*/page.ts"]
 }

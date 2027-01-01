@@ -1,7 +1,10 @@
+import { Controls } from "./controls";
 import type { GridOptions, Page } from "./contracts";
 import { escapeText as esc, Service, type Item } from "./data";
 
 export class Grid implements Page {
+    private controls?: Controls;
+    private editor?: Controls;
     private life = new AbortController();
     private dialog = document.querySelector("dialog")!;
     private index = 0;
@@ -23,6 +26,8 @@ export class Grid implements Page {
               </div>
               <div id="results"></div>
             </div>`;
+        this.controls = new Controls(this.root);
+        this.controls.filters(() => { this.index = 0; this.draw(); });
         this.root.oninput = () => { this.index = 0; this.draw(); };
         this.root.onclick = e => {
             const button = (e.target as Element).closest("button");
@@ -82,7 +87,7 @@ export class Grid implements Page {
             ${remove ? `<p>Delete ${esc(row!.name)}? This cannot be undone.</p>` : `
             <label>${o.name}<input name="name" maxlength="70" required value="${esc(row?.name ?? "")}"></label>
             <label>${o.detail}<input name="detail" required maxlength="100"
-                ${this.service.name === "Billing" ? 'type="number" min="0.01" step="0.01"' : ""}
+                ${o.money ? 'inputmode="decimal"' : ""}
                 value="${esc(row?.detail ?? "")}"></label>
             <label>Status<select name="status">${o.statuses.map(s =>
                 `<option ${row?.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>`}
@@ -95,7 +100,7 @@ export class Grid implements Page {
         form.onsubmit = async e => {
             e.preventDefault();
             submit.disabled = true;
-            const url = this.service.origin + "/api/items" + (row ? "/" + row.id : "");
+            const url = this.service.endpoint + (row ? "/" + row.id : "");
             try {
                 const res = await fetch(url + (remove ? "?revision=" + row!.revision : ""), {
                     signal: this.life.signal, method: remove ? "DELETE" : row ? "PUT" : "POST",
@@ -113,12 +118,22 @@ export class Grid implements Page {
                 submit.disabled = false;
             }
         };
-        dialog.onclose = () => form.remove();
+        dialog.onclose = () => {
+            this.editor?.dispose();
+            this.editor = undefined;
+            form.remove();
+        };
         dialog.showModal();
+        if (!remove) {
+            this.editor = new Controls(form);
+            this.editor.editor(o.money);
+        }
     }
 
     dispose() {
         this.life.abort();
+        this.controls?.dispose();
+        this.editor?.dispose();
         this.root.onclick = this.root.oninput = null;
         this.dialog.close();
         this.dialog.onclose = null;

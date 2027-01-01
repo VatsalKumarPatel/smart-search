@@ -1,0 +1,41 @@
+[
+  {
+    "title": "Visits",
+    "single": "visit",
+    "name": "Visit reference",
+    "detail": "Department",
+    "statuses": [
+      "Scheduled",
+      "Completed",
+      "Cancelled"
+    ],
+    "key": "visits",
+    "money": false
+  },
+  {
+    "title": "Referrals",
+    "single": "referral",
+    "name": "Referral reference",
+    "detail": "Specialty",
+    "statuses": [
+      "Sent",
+      "Accepted",
+      "Closed"
+    ],
+    "key": "referrals",
+    "money": false
+  },
+  {
+    "title": "Tasks",
+    "single": "task",
+    "name": "Task",
+    "detail": "Owner",
+    "statuses": [
+      "Open",
+      "In progress",
+      "Done"
+    ],
+    "key": "tasks",
+    "money": false
+  }
+]

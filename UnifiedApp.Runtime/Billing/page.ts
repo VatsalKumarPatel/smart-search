@@ -1,15 +1,8 @@
 import type { Platform } from "../Client/contracts";
+import pages from "./pages.json";
 
-export function createPage(platform: Platform) {
-    return platform.createGrid({
-    "title": "Invoices",
-    "single": "invoice",
-    "name": "Invoice number",
-    "detail": "Amount (₹)",
-    "statuses": [
-        "Pending",
-        "Paid",
-        "Overdue"
-    ]
-});
+export function createPage(platform: Platform, key: string) {
+    const options = pages.find(page => page.key === key);
+    if (!options) throw Error("Unknown page");
+    return platform.createGrid(options);
 }

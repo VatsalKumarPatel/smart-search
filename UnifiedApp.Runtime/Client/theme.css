@@ -1,3 +1,4 @@
+@import "@progress/kendo-theme-default/dist/all.css";
 :root{font:15px/1.5 system-ui,sans-serif;color:#17283e;background:#f3f6fa;--muted:#586b80;--line:#dde5ee;--accent:#006b62}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}
@@ -61,3 +62,11 @@ td button{padding:4px 7px;font-size:13px}
 @media(prefers-reduced-motion:reduce){.skeleton{animation:none}}
 @media(max-width:1150px){.cards{grid-template-columns:1fr 1fr;gap:10px}.cards a{margin-bottom:0}.cards{margin-bottom:16px}.columns{grid-template-columns:1fr}}
 @media(max-width:950px){#layout{display:block}nav{display:flex;overflow:auto;padding:8px}nav small,nav p,header span{display:none}nav a{padding:8px}aside{width:100%}main{padding:20px 4vw}.panel{padding:14px}.cards a{font-size:14px}header{padding:10px}.line{gap:7px}h1{margin-bottom:12px}}
+#modules small{margin:8px 0 0;padding:6px 14px}
+#modules a{padding:6px 14px;margin:1px 0}
+.filters .k-dropdownlist{width:155px}
+dialog .k-input, dialog .k-picker{width:100%;margin:6px 0}
+dialog .k-input-inner{margin:0}
+dialog .k-animation-container{z-index:10}
+dialog{overflow:visible}
+@media(max-width:950px){#modules{display:contents}nav a{white-space:nowrap}}
