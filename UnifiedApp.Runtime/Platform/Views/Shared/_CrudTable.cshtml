@@ -1,22 +1,20 @@
-@model PageDefinition
-<div class="panel">
+<div class="panel" data-crud-version="1">
     <div class="line filters">
-        <input type="search" placeholder="Search @Model.Title.ToLowerInvariant()" aria-label="Search">
-        <select aria-label="Filter status">
-            <option value="">All statuses</option>
-            @foreach (var status in Model.Statuses)
-            {
-                <option>@status</option>
-            }
-        </select>
-        <button id="sort">Sort by @Model.Name.ToLowerInvariant()</button>
+        <input type="search" placeholder="Search" aria-label="Search">
+        <select aria-label="Filter status"><option value="">All statuses</option></select>
+        <button id="sort">Sort by <span data-label="name"></span></button>
     </div>
     <div id="results">
         <p data-wait>Waiting for records… <button id="retry">Retry</button></p>
         <div class="scroll">
             <table>
                 <thead>
-                    <tr><th>@Model.Name</th><th>@Model.Detail</th><th>Status</th><th>Actions</th></tr>
+                    <tr>
+                        <th data-label="name"></th>
+                        <th data-label="detail"></th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
                 </thead>
                 <tbody></tbody>
             </table>
@@ -33,16 +31,9 @@
     <form>
         <h2 id="dialogTitle"></h2>
         <div data-fields>
-            <label>@Model.Name<input name="name" maxlength="70" required></label>
-            <label>@Model.Detail<input name="detail" required maxlength="100" inputmode="@(Model.Money ? "decimal" : "text")"></label>
-            <label>Status
-                <select name="status">
-                    @foreach (var status in Model.Statuses)
-                    {
-                        <option>@status</option>
-                    }
-                </select>
-            </label>
+            <label><span data-label="name"></span><input name="name" maxlength="70" required></label>
+            <label><span data-label="detail"></span><input name="detail" required maxlength="100"></label>
+            <label>Status<select name="status"></select></label>
         </div>
         <p role="alert"></p>
         <div class="line">

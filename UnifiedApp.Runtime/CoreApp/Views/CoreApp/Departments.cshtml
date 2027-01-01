@@ -5,5 +5,5 @@
         <h1>@Model.Title</h1>
         <button class="primary" id="new">+ Add @Model.Single</button>
     </div>
-    @await Html.PartialAsync("_CrudTable", Model)
+    <div data-crud-slot></div>
 </section>

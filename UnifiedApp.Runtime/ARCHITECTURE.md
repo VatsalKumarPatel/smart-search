@@ -29,6 +29,8 @@ sequenceDiagram
     participant M as Medical MVC
     B->>P: GET /work/billing
     P-->>B: Shell with hashed runtime and theme
+    B->>P: GET /ui/v1/crud-table once
+    P-->>B: Shared Razor template
     B->>A: Open /events and GET /api/invoices
     B->>M: Open /events and GET /api/records
     B->>A: Revalidate manifest
@@ -62,7 +64,7 @@ The browser test blocks 5310 after bootstrap, then visits all twelve business pa
 
 - esbuild compiles TypeScript before deployment. The browser sees only JavaScript. Strict `tsc` checks are a separate step because transpilation alone does not validate types.
 - The feature teams import the Platform interface as a type. No component code is copied into a business bundle. In separate repositories, publish declarations as a private npm package. Keep backend DTOs and stable C# utilities in NuGet when useful.
-- Version 3 is the only supported contract. The loader checks it and validates asset paths. Business manifests revalidate on entry. A new URL can load a new module in an existing document. The shell stays on its initial release until reload.
+- New manifests use version 4 for the slot. The loader also accepts version 3 business views containing the previous complete table. The loader checks it and validates asset paths. Business manifests revalidate on entry. A new URL can load a new module in an existing document. The shell stays on its initial release until reload.
 - Publish hashed assets first and switch manifests last. Keep old assets through the session and rollback window. Publish new versions to a small cohort, run consumer tests, observe error rates, then promote. Roll back by switching to the last good manifest. Breaking changes need concurrent contract support or coordinated migration. Periodically refresh long-running documents to bound the number of imported releases.
 - Static assets may use a CDN. Keep credentials, tenant configuration, antiforgery values and personalized markup out of immutable templates. The shell and API responses use no-store. A service worker is optional. Measure ordinary HTTP caching first.
 
@@ -72,7 +74,23 @@ The browser test blocks 5310 after bootstrap, then visits all twelve business pa
 
 The entry controller returns the full Razor document on initial navigation or deep-link refresh. Each feature controller has three named actions returning typed partial views. The browser resolves the selected view through the service manifest and validates the expected route and page key before mounting. HTML, the app-specific module and the shared grid chunk load in parallel. The grid enhances the existing Razor markup and fills the table body from the API snapshot.
 
-Only the hashed JavaScript and CSS use immutable caching. MVC fragments contain no records, tokens or user-specific markup and are private-cacheable for 60 seconds in the demo. Replace that policy with no-store when introducing user-specific content. Keep markup compatible through the cache window or change the contract and route together. Unlike platform-only styling updates, a shared Razor partial change needs a rebuild of each host that compiles it. A feature-specific view update requires only its owning MVC host.
+Only the hashed JavaScript and CSS use immutable caching. MVC fragments contain no records, tokens or user-specific markup and are private-cacheable for 60 seconds in the demo. Replace that policy with no-store when introducing user-specific content. Keep markup compatible through the cache window or change the contract and route together. Only Platform compiles the shared table. It sends no-store markup once at document startup. Each new page clones the in-memory prototype. A feature-specific view update requires only its owning MVC host.
+
+## Runtime table release matrix
+
+| Change | Deploy | When it becomes visible |
+| --- | --- | --- |
+| Compatible table markup, explanatory text or heading | Platform only | New documents and refreshes in both modes |
+| Page heading or business-specific view | Its MVC application | After the fragment cache expires or is cleared |
+| Updated offline snapshot | Rebuild the hosts that need the new embedded copy | New documents using fallback |
+| New widget behavior or a breaking DOM contract | Stage a compatible loader and controls first, then the template | After compatible consumers deploy and reload |
+| Shared outer layout and shell assets | Platform for unified mode, rebuild standalone copies to update their own shell | Next document load |
+
+**Release order.** Publish the v1 endpoint and upgraded platform loader first. Allow old tabs to refresh before deploying slot-based business views and their v4 manifests together. A v3 view with its full table still works in the new loader. Once migrated, keep the v1 hooks stable. Roll back a compatible markup change by restoring the previous Platform artifact. For a breaking change, retain v1 while migrating to a separate versioned endpoint.
+
+**Availability.** The browser requests `http://localhost:5310/ui/v1/crud-table` immediately and shares a single promise. Home and Runtime can render independently. A CRUD page waits for the result alongside its other assets. A failure, timeout after 2.5 seconds, redirect, invalid response type, unexpected markup or incompatible version selects the embedded [v1 snapshot](Client/runtime/crud-v1.fallback.html) for this document. A reload tries Platform again. A cold unified entry still needs the Platform server. A standalone entry does not. The offline snapshot intentionally remains stable until separately refreshed and tested.
+
+**Trust boundary.** The four allowed localhost origins make a credential-free GET. Platform receives no business rows or configuration. The template is trusted UI code, and the selector checks only detect compatibility problems. They do not sanitize arbitrary HTML. In deployment use an approved HTTPS origin, restrict CORS and CSP to trusted sources and keep sensitive data out of the template. The demo endpoint and origin list are local development settings.
 
 ## Ownership, state and failure modes
 
@@ -86,9 +104,9 @@ Unified mode reads four primary collections for the dashboard and refreshes a se
 
 ## Standalone deployment tradeoff
 
-The platform also supplies a build-time fallback for independent operation. Each business project links the same Razor view and HomeController source, and the asset builder emits a local copy of the shell and its lazy chunks. The server marks the host in the Razor document. That value limits standalone navigation, data requests and SSE to the current origin. Unified mode never downloads those fallback shells. It imports only the selected remote's own factory and view, sharing a single Kendo runtime across all applications. The diagnostic count tracks four factory URLs, even though there are twelve pages.
+The outer document still has a build-time fallback for independent operation. Each business project links the same Razor view and HomeController source, and the asset builder emits a local copy of the shell and its lazy chunks. The server marks the host in the Razor document. That value limits standalone navigation, data requests and SSE to the current origin. Unified mode never downloads those fallback shells. It imports only the selected remote's own factory and view, sharing a single Kendo runtime across all applications. The diagnostic count tracks four factory URLs, even though there are twelve pages.
 
-This trades a little extra deployment storage for independent operation. A platform-only release changes the unified experience. Rebuild fallback assets and linked Razor code to roll the same release out to standalone hosts. In a multi-repository rollout, version a standalone bootstrap artifact or allow a platform-hosted fallback when offline independence is unnecessary. Keep a prior release until all clients support the new contract. Contract 3 maps collection keys to MVC view routes and passes the selected key to the factory.
+The standalone shell keeps working independently. This layout copy is separate from the runtime table template, which online standalone hosts also receive from Platform. In a multi-repository rollout, version a standalone bootstrap artifact or allow a platform-hosted fallback when offline independence is unnecessary. Keep a prior release until all clients support the new contract. Contract 4 maps collection keys to MVC view routes and passes the selected key to the factory.
 
 ## Kendo UI Core today and commercial migration plan
 

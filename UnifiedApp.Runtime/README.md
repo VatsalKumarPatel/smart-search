@@ -4,6 +4,8 @@ Can we update a shared grid, header or navigation once and still ship Billing in
 
 **Local demonstration only.** Use synthetic data. Each host has a separate in-memory store that resets on restart. There is no login, tenant boundary or durable database. Keep the listeners on localhost.
 
+**Platform owns the shared CRUD markup.** After the initial migration, deploy compatible changes to [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) on Platform alone. Both unified and standalone apps pick up the new markup on the next document load. An open tab keeps its current template. The four business hosts no longer compile that Razor file.
+
 ## Run the solution
 
 Install the .NET 8 SDK and Node.js 22 with npm. From this directory run
@@ -45,6 +47,7 @@ The four business projects each serve a standalone Razor entry point plus three 
 | [NavigationManager](Client/runtime/NavigationManager.ts) | Handles normal, direct and modified clicks, Back and Forward |
 | [PageLoader](Client/runtime/PageLoader.ts) | Resolves the owning app manifest and loads its view and scripts concurrently |
 | [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending imports, caches modules by full URL, tracks reuse and owns one controls runtime |
+| [CrudTemplate](Client/runtime/CrudTemplate.ts) | Loads one shared table per document, validates it, then clones and binds each page |
 | [ViewManager](Client/runtime/ViewManager.ts) | Fetches a Razor fragment directly and checks its page identifier before mounting |
 | [LifecycleManager](Client/runtime/LifecycleManager.ts) | Cancels stale navigation and disposes the active instance before the next mount |
 
@@ -62,15 +65,24 @@ Both modes fetch the same HTML from the business controller. For example, loadin
 | Medical | [MedicalController](Medical/Controllers/MedicalController.cs) | [Records, Prescriptions, Tests](Medical/Views/Medical) | `/views/records`, `/views/prescriptions`, `/views/tests` |
 | Clinical | [ClinicalController](Clinical/Controllers/ClinicalController.cs) | [Visits, Referrals, Tasks](Clinical/Views/Clinical) | `/views/visits`, `/views/referrals`, `/views/tasks` |
 
-Each action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The business view owns its page heading and Add action. [The shared Razor partial](Platform/Views/Shared/_CrudTable.cshtml) renders the filter, column headers, pagination and edit form markup. The browser binds live rows, clones the form template and initializes Kendo widgets with TypeScript. API and SSE endpoints remain separate. No inline scripts or static HTML fragments are required.
+Each action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The business view renders a heading, Add button and empty `data-crud-slot`. [Platform's controller](Platform/Controllers/ComponentsController.cs) serves [the shared table](http://localhost:5310/ui/v1/crud-table) separately. The browser binds the selected labels, status choices and amount input mode, then initializes Kendo and draws rows. No application server fetches another server's HTML.
 
-## Present the demo
+## Prove a Platform-only change
+
+1. Start the five hosts in separate terminals with the commands above. Open [unified Invoices](http://localhost:5310/work/billing) and [standalone Payments](http://localhost:5312/work/billing/payments). Check **Runtime → CRUD template** for **Platform**.
+2. In `Platform/Views/Shared/_CrudTable.cshtml`, change the Actions heading to Row actions. Stop and restart **only** Platform with `npm run start:platform`. Keep all four business processes running. The group launcher stops all hosts together, so use separate terminals for this exercise.
+3. Refresh both browser tabs. Both headings now read Row actions. Filter Network by `crud-table`. There is one template request per document and none per grid navigation. API calls and SSE still go directly to their owning apps.
+4. Stop Platform again. Open a fresh tab on [standalone Team](http://localhost:5311/work/coreapp). Check **Runtime → CRUD template** for **Local fallback**. Try creating and editing a team member. The original bundled markup is available even without a prior successful visit. Restart Platform and reload to receive the latest shared UI.
+
+The initial switch to a slot and loader needs one coordinated migration. Later compatible table markup updates are independent. A new control requiring different JavaScript, the frozen fallback itself, or the standalone shell's linked layout still has separate deployment requirements. See [the release matrix](ARCHITECTURE.md#runtime-table-release-matrix).
+
+## Present the demo## Present the demo
 
 1. **Show the dashboard.** Start with the ₹12,000 seed balance. Open Overview in a second tab. In the first tab open Invoices, create a pending invoice for ₹500 and watch the second tab reach ₹12,500 without refreshing. Mark it Paid to return to ₹12,000. Delete it to restore the count.
 2. **Explain concurrent edits.** Open the same invoice for editing in both tabs. Save the first, then save the second. The stale form receives a conflict. Close and reopen it to get the new revision.
 3. **Show the shared UI.** Search Team, sort Records and filter Visits. Toggle Activity and use Back and Forward. Refresh a deep link. In DevTools Network, filter by `events` and point out the four direct connections. Internal navigation leaves the header and streams mounted.
 4. **Check ownership.** Visit all four modules and then Runtime. Show one active page and four distinct module URLs. Counters measure lifecycle calls. Use heap snapshots for a memory test.
-5. **Demonstrate a platform-only release.** Change the brand in `Platform/Views/Home/Index.cshtml` or the primary button styling in `Client/theme.css`. In a second terminal run `node build.mjs Platform`. CSS changes appear on a full refresh. Razor changes also require rebuilding and restarting Platform. The unified shell adopts this change without rebuilding any remote. Standalone hosts carry a local copy and need a rebuild to adopt the same styling.
+5. **Demonstrate a platform-only release.** Follow [the heading change and outage exercise](#prove-a-platform-only-change).
 6. **Demonstrate a Billing-only release.** Run the hosts in separate terminals. Edit the heading in `Billing/Views/Billing/Invoices.cshtml`, restart only Billing using `npm run start:billing`, then reopen Invoices with browser caching disabled. Razor compiles at build time. The shell and the other hosts keep running. Restarts reset Billing seed data.
 7. **Demonstrate failure recovery.** Block `http://localhost:5312/dist/manifest.json` in DevTools and navigate to Invoices. The platform shows a retry action. Other routes still work. Unblock the request and retry.
 
@@ -84,7 +96,9 @@ python -m playwright install chromium
 python smoke.py
 ```
 
-Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link and rejects requests to other origins.
+Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. The shared template is the one allowed cross-origin request for a standalone host.
+
+For an automated release rehearsal, stop all demo servers after building, then run `python verify-platform-release.py`. This test launches the four business processes once, replaces only Platform with a temporary build containing a visible marker, and checks the marker in both modes. It also tests Billing with no Platform process. The temporary copy leaves the source views untouched.
 
 ## Implementation map
 

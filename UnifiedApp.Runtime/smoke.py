@@ -29,7 +29,9 @@ with sync_playwright() as pw:
     base = "http://localhost:5310"
     traffic = []
     page.on("request", lambda request: traffic.append(request.url))
+    component = base + "/ui/v1/crud-table"
     page.goto(base)
+    expect(page.locator("body")).to_have_attribute("data-crud-source", "Platform", timeout=15000)
     expect(page.locator("#health")).to_have_text("4 of 4 streams connected")
     page.evaluate("window.initialHeader = document.querySelector('header')")
     assert page.evaluate("window.scrollY") == 0
@@ -100,12 +102,14 @@ with sync_playwright() as pw:
     expect(page.locator("tbody tr")).to_have_count(3)
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert traffic.count(component) == 1
     for port, (host, titles) in enumerate(modules.items(), 5311):
         solo = browser.new_page()
         solo.on("pageerror", lambda e: errors.append(str(e)))
         origin = f"http://localhost:{port}"
-        solo.on("request", lambda r: errors.append(r.url) if not r.url.startswith(origin + "/") else None)
+        solo.on("request", lambda r: errors.append(r.url) if r.url != component and not r.url.startswith(origin + "/") else None)
         solo.goto(origin)
+        expect(solo.locator("body")).to_have_attribute("data-crud-source", "Platform")
         expect(solo.locator("header")).to_contain_text(host)
         expect(solo.locator("#health")).to_have_text("1 of 1 streams connected")
         for title in titles:
@@ -114,12 +118,19 @@ with sync_playwright() as pw:
             assert fragment.ok and "text/html" in fragment.headers["content-type"]
             html = fragment.text()
             assert f'data-page="{key}"' in html and f"<h1>{title}</h1>" in html
-            assert "<table>" in html and "<form>" in html and "<script" not in html
+            assert "data-crud-slot" in html and "<table>" not in html and "<script" not in html
             solo.locator("nav").get_by_text(title, exact=True).click()
             expect(solo.locator("h1")).to_have_text(title)
             expect(solo.locator("tbody tr").first).to_be_visible()
             expect(solo.locator(".filters .k-dropdownlist")).to_be_visible()
+        # Cold standalone startup must work without even a cached Platform response.
+        solo.route(component, lambda route: route.abort())
         solo.reload()
+        expect(solo.locator("body")).to_have_attribute("data-crud-source", "Local fallback")
+        expect(solo.locator("tbody tr").first).to_be_visible()
+        solo.locator("#new").click()
+        expect(solo.locator("dialog .k-dropdownlist")).to_be_visible()
+        solo.get_by_text("Cancel", exact=True).click()
         expect(solo.locator("h1")).to_have_text(titles[-1])
         solo.close()
         print(host, "standalone passed")

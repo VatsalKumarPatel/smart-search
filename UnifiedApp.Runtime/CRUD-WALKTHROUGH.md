@@ -10,24 +10,26 @@ There are three distinct kinds of reuse. They have different deployment and memo
 
 | What is reused | When | What remains separate |
 | --- | --- | --- |
-| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) source | Each business project compiles the linked Razor file during its own build | Each host renders its own HTML. Each request uses the selected page model. |
+| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) markup | Only Platform compiles it. Each document fetches it once at startup. | Every page gets a new clone with its own field labels and statuses. |
 | [Grid](Client/grid.ts) and [Kendo controls](Client/controls.ts) JavaScript | The document loads a shared controls bundle on first use | Each page gets a new Grid instance, its own handlers, filter state and widget references. |
 | [Workspace and ItemsController](Services/Workspace.cs) source | The business projects compile the same C# scaffolding | Each running host has its own catalog. Each collection has a separate dictionary, lock, ID sequence and revision counter. |
 
 ```mermaid
 flowchart TD
-    R["Shared Razor source"] --> B["Billing build"]
-    R --> M["Medical build"]
-    B --> BV["Billing renders Invoices"]
-    M --> MV["Medical renders Records"]
-    BV -->|HTML| O["Browser outlet"]
-    MV -->|HTML on next visit| O
-    J["Cached Grid class"] --> G["New Grid for current view"]
-    O --> G
-    G -->|Selected service| D["Owning application's API"]
+    A["Unified or standalone document"] --> B["Fetch Platform template once"]
+    B --> C{"Compatible response in time?"}
+    C -->|Yes| D["Platform Razor markup"]
+    C -->|No| E["Bundled v1 fallback"]
+    D --> F["One prototype per document"]
+    E --> F
+    F --> G["Clone and bind field definitions"]
+    H["Business MVC view with empty slot"] --> G
+    G --> I["Mount Kendo widgets and draw API rows"]
 ```
 
-**Deployment consequence.** The [Billing project](Billing/Billing.csproj) links the shared file into its logical `Views/Shared` directory. The other three business projects do the same. Billing does not make an HTTP call to Platform to render the partial. A change to the shared Razor source requires rebuilding each consuming host to pick it up. A change to the Invoices view alone requires rebuilding Billing. This is a remaining build-time dependency in the demo.
+**Deployment consequence.** [Platform's controller](Platform/Controllers/ComponentsController.cs) owns the shared template. [Billing](Billing/Billing.csproj) and the other business projects have no project link to `_CrudTable.cshtml`. For compatible markup changes, deploy Platform alone. Both modes pick up the new template on the next document load. An already open document keeps its current version. See the [release exercise](README.md#prove-a-platform-only-change).
+
+**What happens without Platform?** An independent business host serves its own entry document, assets, views and data. [CrudTemplate](Client/runtime/CrudTemplate.ts) falls back to a [bundled snapshot](Client/runtime/crud-v1.fallback.html) if the endpoint fails or takes longer than 2.5 seconds. This also works on a first visit. Runtime identifies the source. The snapshot is intentionally independent of the live partial. It may look older until a refresh reaches Platform or the snapshot itself is updated.
 
 ## 2. Trace one invoice page from the controller to the browser
 
@@ -38,7 +40,8 @@ The full document and the business fragment are different responses. On a refres
 | [Unified Invoices](http://localhost:5310/work/billing) | The platform document hosts the Billing page. |
 | [Standalone Invoices](http://localhost:5312/work/billing) | Billing serves both the document and its business resources. |
 | [Billing manifest](http://localhost:5312/dist/manifest.json) | The page module URL, controls fingerprint and view routes for all three Billing pages. |
-| [Invoice HTML](http://localhost:5312/views/invoices) | The heading, filters, empty table body and editor template are already present in the response. |
+| [Invoice HTML](http://localhost:5312/views/invoices) | The heading, Add action and an empty slot for the table. |
+| [Platform table](http://localhost:5310/ui/v1/crud-table) | Filters, table structure, pager and inert form template without business data. |
 | [Invoice data](http://localhost:5312/api/invoices) | A cursor and rows are returned as JSON. |
 
 ### The server selects and renders the view
@@ -50,39 +53,41 @@ At startup, [DemoHost](Services/Workspace.cs) reads [Billing/pages.json](Billing
 public IActionResult Invoices() => PartialView(pages["invoices"]);
 ```
 
-The controller route adds `/views`. MVC uses the action name to find [Views/Billing/Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). That view creates the section marked `data-grid` and `data-page="invoices"`, the heading and the Add button. It passes the same model to the shared partial.
+The controller route adds `/views`. MVC uses the action name to find [Views/Billing/Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). That view creates the section marked `data-grid` and `data-page="invoices"`, the heading and the Add button. The view reserves a place for the centrally supplied markup.
 
 ```cshtml
-@await Html.PartialAsync("_CrudTable", Model)
+<div data-crud-slot></div>
 ```
 
-Razor resolves the partial within the Billing project and inserts its output into the same response. There is no second browser request for `_CrudTable`. Opening the fragment URL alone shows unfinished controls because the full document owns the JavaScript runtime.
+The [template loader](Client/runtime/CrudTemplate.ts) checks the v1 version marker, table controls, form hooks and absence of script elements. It clones the validated template, fills the labels using text content, creates option elements and configures the detail input. It replaces the slot before Kendo initialization. A new clone keeps the previous page's statuses, filter values and widget wrappers out of the next page.
 
 ### The browser selects the code and data
 
 ```mermaid
 sequenceDiagram
-    participant U as User
     participant S as Shell
     participant L as PageLoader
     participant B as Billing 5312
-    U->>S: Click Invoices
+    participant P as Platform 5310
+    S->>P: GET /ui/v1/crud-table at startup
+    P-->>S: Generic markup stored in memory
+    S->>S: Click Invoices
     S->>S: Dispose previous page and update history
     S->>L: Load Billing with key invoices
     L->>B: GET /dist/manifest.json
-    B-->>L: Contract 3 and resource paths
+    B-->>L: Contract 4 and resource paths
     par Razor markup
         L->>B: GET /views/invoices
-        B-->>L: Rendered HTML fragment
+        B-->>L: Heading and table slot
     and App module
         L->>B: Import Billing module on cache miss
     and Controls
         L->>B: Import matching controls on first use
     end
-    L->>L: Validate key and create a fresh Grid
+    L->>L: Bind cloned template and create Grid
     L-->>S: Page with mount and dispose methods
     S->>S: Insert fragment and mount controls
-    S-->>U: Show rows or waiting state
+    S->>S: Show rows or waiting state
 ```
 
 This diagram assumes matching builds and Billing as the first business page. The data request runs independently. Unified mode starts primary snapshots, including invoices, on application startup. Secondary pages such as Payments refresh on entry. If data arrives first, the grid draws immediately. Otherwise the waiting message remains until a sync event triggers a redraw.
@@ -91,9 +96,10 @@ This diagram assumes matching builds and Billing as the first business page. The
 | --- | --- |
 | [NavigationManager](Client/runtime/NavigationManager.ts) | Matches the real Billing link. Normal clicks update local history. Direct mode or opening a new tab follows the business port. |
 | [LifecycleManager](Client/runtime/LifecycleManager.ts) | Aborts the previous navigation, disposes the current page and mounts only the current result. |
-| [PageLoader](Client/runtime/PageLoader.ts) | Resolves the manifest, starts the three parallel operations and injects a grid factory bound to the selected root and service. |
+| [PageLoader](Client/runtime/PageLoader.ts) | Resolves the manifest, waits for the template alongside the three resource operations and injects a grid factory bound to the selected root and service. |
 | [ViewManager](Client/runtime/ViewManager.ts) | Checks the expected path, parses HTML off-screen and checks the page key and absence of script tags. Use only trusted hosts. |
 | [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending and completed imports by URL. The first matching remote supplies the controls. A fingerprint mismatch uses the shell's pinned copy. |
+| [CrudTemplate](Client/runtime/CrudTemplate.ts) | Shares one request and supplies a fresh, bound clone to each page. |
 | [Billing page factory](Billing/page.ts) | Selects the matching options from the bundled JSON and calls `platform.createGrid(options)`. |
 
 The MVC server and TypeScript bundle consume the same JSON at different times. Deploy configuration and generated assets together. An outdated bundle can otherwise initialize widgets using options different from those rendered by Razor.
@@ -190,7 +196,8 @@ The shared module contains reusable code. The instance contains page-specific st
 
 | Resource | Lifetime or cache rule |
 | --- | --- |
-| Razor fragment | Private browser cache for 60 seconds in this demo. Keep personalized data out of this cached response. |
+| Platform table | One credential-free, no-store request per document. The prototype stays in memory until reload. |
+| Business Razor fragment | Private browser cache for 60 seconds in this demo. Keep personalized data out of this cached response. |
 | Business manifest | Revalidated on page entry. |
 | Fingerprinted scripts and CSS | Immutable HTTP assets. The current document also reuses its imported modules. |
 | Editor widgets | Destroyed on dialog close or page disposal. |
@@ -205,7 +212,7 @@ A real invoice with line items, taxes, discounts and totals needs its own Razor 
 
 ## 7. Five-minute verification during a presentation
 
-1. Compare the raw HTML and JSON links in section 2. Show the empty `tbody` and the editor template in the HTML response, then show populated rows in the browser's Elements panel.
+1. Compare the business fragment, Platform table and JSON links in section 2. Find the slot in the first response, the empty `tbody` and form in the second, and the actual rows in the third. Show the combined result in Elements.
 2. Open DevTools Network and navigate from Invoices to Payments. Filter by `5312`. Show the new MVC route and collection request. A warm cache may satisfy the HTML request locally.
 3. Visit Runtime. Point out that three Billing pages share one page module and the document uses one controls bundle. The number of page instances changes as you navigate.
 4. Demonstrate the two-tab revision conflict from section 4. Explain why SSE delivers cursors and why the server still checks each write.

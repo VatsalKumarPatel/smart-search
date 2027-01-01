@@ -8,6 +8,5 @@
     <Compile Include="../Services/*.cs" Link="Demo/%(Filename)%(Extension)" />
     <Compile Include="../Platform/HomeController.cs" Link="Standalone/HomeController.cs" />
     <Content Include="../Platform/Views/Home/Index.cshtml" Link="Views/Home/Index.cshtml" />
-    <Content Include="../Platform/Views/Shared/_CrudTable.cshtml" Link="Views/Shared/_CrudTable.cshtml" />
   </ItemGroup>
 </Project>

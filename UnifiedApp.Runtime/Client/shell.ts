@@ -30,6 +30,10 @@ document.querySelector("#modules")!.innerHTML = apps.map(app =>
 const resources = new ResourceManager();
 const loader = new PageLoader(main, resources, new ViewManager());
 const lifecycle = new LifecycleManager();
+void loader.table.ready().then(() => {
+    document.body.dataset.crudSource = loader.table.source;
+    sync();
+});
 if (unified) {
     const mode = document.createElement("label");
     mode.className = "direct";
@@ -88,6 +92,7 @@ function runtime() {
         <p>${mounted} mounted · ${disposed} disposed · ${mounted - disposed} active</p>
         <p>${pages.length} distinct remote module URLs loaded in this document</p>
         <p>${hits} cached page module requests</p>
+        <p>CRUD template · ${loader.table.source}</p>
         <h2>Loaded JavaScript</h2>
         <div class="sources">${[controls, ...pages].filter(Boolean).map(url =>
             `<code>${esc(url)}</code>`).join("") || "Open a business page to load its scripts."}</div>

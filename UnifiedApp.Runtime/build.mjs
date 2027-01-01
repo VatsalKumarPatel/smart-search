@@ -17,7 +17,7 @@ const grid = await build({
 const controls = "/dist/" + basename(grid.outputFiles[0].path);
 const shell = await build({
     ...common, entryPoints: ["Client/shell.ts", "Client/theme.css"],
-    define: {GRID_ASSET: JSON.stringify(controls)},
+    loader: {".html": "text"}, define: {GRID_ASSET: JSON.stringify(controls)},
     outdir: "dist", write: false
 });
 for (const app of targets.length ? targets : apps) {
@@ -36,7 +36,7 @@ for (const app of targets.length ? targets : apps) {
     const result = await build({...common, entryPoints: [app + "/page.ts"], outdir});
     const pages = JSON.parse(await readFile(app + "/pages.json", "utf8"));
     const manifest = {
-        contract: "3", controls, module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
+        contract: "4", controls, module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
         views: Object.fromEntries(pages.map(({key}) => [key, "/views/" + key]))
     };
     await writeFile(outdir + "/manifest.json", JSON.stringify(manifest));
