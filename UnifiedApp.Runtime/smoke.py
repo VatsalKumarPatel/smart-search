@@ -12,9 +12,12 @@ modules = {
 def fill_detail(page, value):
     field = page.locator('dialog [name=detail]:visible, dialog .k-numerictextbox input:visible')
     field.click()
-    page.keyboard.press("ControlOrMeta+a")
-    page.keyboard.type(value)
-    page.keyboard.press("Tab")
+    # NumericTextBox swaps its formatted display for the named editor on focus.
+    editor = page.locator('dialog input[name=detail]')
+    expect(editor).to_be_focused()
+    editor.fill(value)
+    editor.press("Tab")
+    expect(editor).to_have_value(value)
 
 
 with sync_playwright() as pw:
@@ -92,6 +95,12 @@ with sync_playwright() as pw:
         expect(solo.locator("header")).to_contain_text(host)
         expect(solo.locator("#health")).to_have_text("1 of 1 streams connected")
         for title in titles:
+            key = title.lower()
+            fragment = solo.request.get(f"{origin}/views/{key}")
+            assert fragment.ok and "text/html" in fragment.headers["content-type"]
+            html = fragment.text()
+            assert f'data-page="{key}"' in html and f"<h1>{title}</h1>" in html
+            assert "<table>" in html and "<form>" in html and "<script" not in html
             solo.locator("nav").get_by_text(title, exact=True).click()
             expect(solo.locator("h1")).to_have_text(title)
             expect(solo.locator("tbody tr").first).to_be_visible()

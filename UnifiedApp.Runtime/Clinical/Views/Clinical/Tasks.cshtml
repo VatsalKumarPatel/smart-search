@@ -1,0 +1,9 @@
+@model PageDefinition
+<section data-grid data-page="@Model.Key" aria-label="@Model.Title">
+    <small>Clinical / Workspace</small>
+    <div class="line">
+        <h1>@Model.Title</h1>
+        <button class="primary" id="new">+ Add @Model.Single</button>
+    </div>
+    @await Html.PartialAsync("_CrudTable", Model)
+</section>

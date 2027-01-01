@@ -87,9 +87,10 @@ async function remote(service: Service, signal: AbortSignal): Promise<Page> {
     if (unified && !service.primary) void service.refresh();
     const manifest = await fetch(service.origin + "/dist/manifest.json", {signal, cache: "no-cache"});
     if (!manifest.ok) throw Error("Manifest unavailable");
-    const {contract, view, module} = await manifest.json();
-    if (contract !== "2" || !/^\/dist\/page-[\w-]+\.js$/.test(module) ||
-        !/^\/dist\/view-[\w-]+\.html$/.test(view)) throw Error("Unsupported release");
+    const {contract, views, module} = await manifest.json();
+    const view = views?.[service.key];
+    if (contract !== "3" || !/^\/dist\/page-[\w-]+\.js$/.test(module) ||
+        view !== "/views/" + service.key) throw Error("Unsupported release");
 
     const url = service.origin + module;
     const [template, code, { Grid }] = await Promise.all([
@@ -101,10 +102,12 @@ async function remote(service: Service, signal: AbortSignal): Promise<Page> {
     ]);
     signal.throwIfAborted();
     loaded.add(url);
-    // Only trusted, static build artifacts are accepted here.
+    // Only trusted MVC hosts can supply Razor fragments to this document.
     main.innerHTML = template;
+    const root = main.querySelector<HTMLElement>("[data-grid]");
+    if (!root || root.dataset.page !== service.key) throw Error("Unexpected MVC view");
     const platform: Platform = {
-        createGrid: options => new Grid(main.querySelector<HTMLElement>("[data-grid]")!, service, options)
+        createGrid: options => new Grid(root, service, options)
     };
     return code.createPage(platform, service.key);
 }

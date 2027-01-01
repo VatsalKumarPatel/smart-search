@@ -58,8 +58,6 @@ public sealed class Workspace(string collection, string[] statuses, bool money, 
     }
 }
 
-public record PageDefinition(string Key, string[] Statuses, bool Money);
-
 public sealed class Catalog(Dictionary<string, Workspace> stores)
 {
     public Workspace? Find(string key) => stores.GetValueOrDefault(key);
@@ -123,6 +121,8 @@ public static class DemoHost
         var catalog = new Catalog(pages.ToDictionary(page => page.Key,
             page => new Workspace(page.Key, page.Statuses, page.Money, seeds[page.Key])));
         builder.Services.AddSingleton(catalog);
+        builder.Services.AddSingleton<IReadOnlyDictionary<string, PageDefinition>>(
+            pages.ToDictionary(page => page.Key));
         builder.Services.AddControllersWithViews();
         builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
             .WithOrigins("http://localhost:5310")

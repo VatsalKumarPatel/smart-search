@@ -14,18 +14,6 @@ export class Grid implements Page {
 
     mount() {
         const o = this.options;
-        this.root.innerHTML = `
-            <div class="line"><h1>${o.title}</h1><button class="primary" id="new">+ Add ${o.single}</button></div>
-            <div class="panel">
-              <div class="line filters">
-                <input type="search" placeholder="Search ${o.title.toLowerCase()}" aria-label="Search">
-                <select aria-label="Filter status"><option value="">All statuses</option>
-                  ${o.statuses.map(s => `<option>${s}</option>`).join("")}
-                </select>
-                <button id="sort">Sort by ${o.name.toLowerCase()}</button>
-              </div>
-              <div id="results"></div>
-            </div>`;
         this.controls = new Controls(this.root);
         this.controls.filters(() => { this.index = 0; this.draw(); });
         this.root.oninput = () => { this.index = 0; this.draw(); };
@@ -53,8 +41,15 @@ export class Grid implements Page {
 
     private draw() {
         const results = this.root.querySelector("#results")!;
+        results.querySelector<HTMLElement>("[data-wait]")!.hidden = this.service.ready;
+        const body = results.querySelector("tbody")!;
+        const summary = results.querySelector(".pages span")!;
+        const prev = results.querySelector<HTMLButtonElement>("#prev")!;
+        const next = results.querySelector<HTMLButtonElement>("#next")!;
         if (!this.service.ready) {
-            results.innerHTML = '<p>Waiting for records… <button id="retry">Retry</button></p>';
+            body.replaceChildren();
+            summary.textContent = "";
+            prev.disabled = next.disabled = true;
             return;
         }
         const o = this.options;
@@ -65,37 +60,35 @@ export class Grid implements Page {
         if (this.order === "name") rows.sort((a, b) => a.name.localeCompare(b.name));
         this.index = Math.min(this.index, Math.max(0, Math.ceil(rows.length / 5) - 1));
         const start = 5 * this.index;
-        results.innerHTML = `<div class="scroll"><table>
-          <thead><tr><th>${o.name}</th><th>${o.detail}</th><th>Status</th><th>Actions</th></tr></thead>
-          <tbody>${rows.slice(start, start + 5).map(r => `
+        body.innerHTML = rows.slice(start, start + 5).map(r => `
             <tr><td>${esc(r.name)}</td><td>${esc(r.detail)}</td>
             <td><span class="tag s${o.statuses.indexOf(r.status)}">${esc(r.status)}</span></td>
             <td><button data-id="${r.id}">Edit</button>
-            <button class="danger" data-delete data-id="${r.id}">Delete</button></td></tr>`).join("")}
-          </tbody></table></div>
-          <div class="line pages"><span>${rows.length ? `${start + 1}–${Math.min(start + 5, rows.length)} of ${rows.length}` : "No matching items"}</span>
-          <button id="prev" ${!start ? "disabled" : ""}>Previous</button>
-          <button id="next" ${start + 5 >= rows.length ? "disabled" : ""}>Next</button></div>`;
+            <button class="danger" data-delete data-id="${r.id}">Delete</button></td></tr>`).join("");
+        summary.textContent = rows.length
+            ? `${start + 1}–${Math.min(start + 5, rows.length)} of ${rows.length}`
+            : "No matching items";
+        prev.disabled = !start;
+        next.disabled = start + 5 >= rows.length;
     }
 
     private edit(row?: Item, remove = false) {
         const o = this.options;
         const action = remove ? "Delete" : row ? "Edit" : "Add";
         const dialog = this.dialog;
-        dialog.innerHTML = `<form>
-            <h2 id="dialogTitle">${action} ${o.single}</h2>
-            ${remove ? `<p>Delete ${esc(row!.name)}? This cannot be undone.</p>` : `
-            <label>${o.name}<input name="name" maxlength="70" required value="${esc(row?.name ?? "")}"></label>
-            <label>${o.detail}<input name="detail" required maxlength="100"
-                ${o.money ? 'inputmode="decimal"' : ""}
-                value="${esc(row?.detail ?? "")}"></label>
-            <label>Status<select name="status">${o.statuses.map(s =>
-                `<option ${row?.status === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>`}
-            <p role="alert"></p>
-            <div class="line"><button type="button">Cancel</button>
-            <button type="submit" class="primary">${remove ? "Delete" : "Save"}</button></div></form>`;
+        const template = this.root.querySelector<HTMLTemplateElement>("[data-editor]")!;
+        dialog.replaceChildren(template.content.cloneNode(true));
         const form = dialog.querySelector("form")!;
         const submit = form.querySelector<HTMLButtonElement>('[type="submit"]')!;
+        form.querySelector("h2")!.textContent = action + " " + o.single;
+        if (remove && row) {
+            form.querySelector("[data-fields]")!.textContent = "Delete " + row.name + "? This cannot be undone.";
+            submit.textContent = "Delete";
+        } else if (row) {
+            form.querySelector<HTMLInputElement>("[name=name]")!.value = row.name;
+            form.querySelector<HTMLInputElement>("[name=detail]")!.value = row.detail;
+            form.querySelector("select")!.value = row.status;
+        }
         form.querySelector("button")!.onclick = () => dialog.close();
         form.onsubmit = async e => {
             e.preventDefault();

@@ -31,7 +31,21 @@ Standalone mode has its own overview, navigation and one SSE connection. The com
 
 **Cross-check shared state.** Open [standalone Payments](http://localhost:5312/work/billing/payments) next to [unified Payments](http://localhost:5310/work/billing/payments). Create a payment on one side. Its status and amount appear on the other via the same Billing API and SSE cursor. Try editing from the other window. Payments, refunds and invoices are independent demonstration lists. Only invoices determine the dashboard balance.
 
-The four business projects each serve a standalone Razor entry point plus a versioned template, a TypeScript page factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
+The four business projects each serve a standalone Razor entry point plus three controller-rendered Razor partial views, a TypeScript page factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
+
+## MVC view ownership
+
+Both modes fetch the same HTML from the business controller. For example, loading [unified Refunds](http://localhost:5310/work/billing/refunds) or [standalone Refunds](http://localhost:5312/work/billing/refunds) requests [Billing's Razor fragment](http://localhost:5312/views/refunds). Inspect that last URL directly to see server-rendered HTML without the shell. Open the full page to interact with Kendo and CRUD.
+
+| Project | Controller | Razor views | HTML routes |
+| --- | --- | --- | --- |
+| Platform | [HomeController](Platform/HomeController.cs) | [Index](Platform/Views/Home/Index.cshtml) | `/`, `/work/{module}/{page?}` |
+| CoreApp | [CoreAppController](CoreApp/Controllers/CoreAppController.cs) | [Team, Departments, Locations](CoreApp/Views/CoreApp) | `/views/team`, `/views/departments`, `/views/locations` |
+| Billing | [BillingController](Billing/Controllers/BillingController.cs) | [Invoices, Payments, Refunds](Billing/Views/Billing) | `/views/invoices`, `/views/payments`, `/views/refunds` |
+| Medical | [MedicalController](Medical/Controllers/MedicalController.cs) | [Records, Prescriptions, Tests](Medical/Views/Medical) | `/views/records`, `/views/prescriptions`, `/views/tests` |
+| Clinical | [ClinicalController](Clinical/Controllers/ClinicalController.cs) | [Visits, Referrals, Tasks](Clinical/Views/Clinical) | `/views/visits`, `/views/referrals`, `/views/tasks` |
+
+Each action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The business view owns its page heading and Add action. [The shared Razor partial](Platform/Views/Shared/_CrudTable.cshtml) renders the filter, column headers, pagination and edit form markup. The browser binds live rows, clones the form template and initializes Kendo widgets with TypeScript. API and SSE endpoints remain separate. No inline scripts or static HTML fragments are required.
 
 ## Present the demo
 
@@ -40,7 +54,7 @@ The four business projects each serve a standalone Razor entry point plus a vers
 3. **Show the shared UI.** Search Team, sort Records and filter Visits. Toggle Activity and use Back and Forward. Refresh a deep link. In DevTools Network, filter by `events` and point out the four direct connections. Internal navigation leaves the header and streams mounted.
 4. **Check ownership.** Visit all four modules and then Runtime. Show one active page and four distinct module URLs. Counters measure lifecycle calls. Use heap snapshots for a memory test.
 5. **Demonstrate a platform-only release.** Change the brand in `Platform/Views/Home/Index.cshtml` or the primary button styling in `Client/theme.css`. In a second terminal run `node build.mjs Platform`. CSS changes appear on a full refresh. Razor changes also require rebuilding and restarting Platform. The unified shell adopts this change without rebuilding any remote. Standalone hosts carry a local copy and need a rebuild to adopt the same styling.
-6. **Demonstrate a Billing-only release.** Edit the heading in `Billing/view.html`, run `node build.mjs Billing`, then leave and re-enter Invoices. Only the Billing manifest and changed asset URL need to change. Restore your edit and rebuild the same target. The build leaves older hashed files available.
+6. **Demonstrate a Billing-only release.** Run the hosts in separate terminals. Edit the heading in `Billing/Views/Billing/Invoices.cshtml`, restart only Billing using `npm run start:billing`, then reopen Invoices with browser caching disabled. Razor compiles at build time. The shell and the other hosts keep running. Restarts reset Billing seed data.
 7. **Demonstrate failure recovery.** Block `http://localhost:5312/dist/manifest.json` in DevTools and navigate to Invoices. The platform shows a retry action. Other routes still work. Unblock the request and retry.
 
 ## Verify

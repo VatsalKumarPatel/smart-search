@@ -1,6 +1,5 @@
 import { build } from "esbuild";
 import { writeFile, readFile, mkdir } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import { basename } from "node:path";
 
 const apps = ["Platform", "CoreApp", "Billing", "Medical", "Clinical"];
@@ -30,12 +29,10 @@ for (const app of targets.length ? targets : apps) {
     await writeFile(outdir + "/shell.json", JSON.stringify(assets));
     if (app === "Platform") continue;
     const result = await build({...common, entryPoints: [app + "/page.ts"], outdir});
-    const html = await readFile(app + "/view.html");
-    const hash = createHash("sha256").update(html).digest("hex").slice(0, 16);
+    const pages = JSON.parse(await readFile(app + "/pages.json", "utf8"));
     const manifest = {
-        contract: "2", module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
-        view: "/dist/view-" + hash + ".html"
+        contract: "3", module: "/dist/" + basename(Object.keys(result.metafile.outputs)[0]),
+        views: Object.fromEntries(pages.map(({key}) => [key, "/views/" + key]))
     };
-    await writeFile(app + "/wwwroot" + manifest.view, html);
     await writeFile(outdir + "/manifest.json", JSON.stringify(manifest));
 }
