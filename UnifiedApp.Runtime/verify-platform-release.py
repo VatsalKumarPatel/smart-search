@@ -40,15 +40,39 @@ def serve(folder, port):
 def check(browser, url, source, marker):
     page = browser.new_page()
     page.goto(url)
+    expect(page.locator("body")).to_have_attribute("data-shell-source", source, timeout=20000)
     expect(page.locator("body")).to_have_attribute("data-crud-source", source, timeout=15000)
     expect(page.locator("tbody tr").first).to_be_visible(timeout=15000)
     expect(page.locator("[data-release-probe]")).to_have_count(int(marker))
+    for selector in ["#layout", "header", "nav", "#rail", "[data-grid]", "body", ".filters"]:
+        expect(page.locator(selector + "[data-updated]")).to_have_count(int(marker))
+    assert page.evaluate("getComputedStyle(document.body).getPropertyValue('--probe').trim()") == ("new" if marker else "")
+    page.locator("#toggle").click()
+    expect(page.locator("#rail")).to_be_hidden()
     page.close()
 
 
-with TemporaryDirectory() as temp, ExitStack() as hosts:
+with TemporaryDirectory(dir=ROOT) as temp, ExitStack() as hosts:
     candidate = Path(temp) / "Platform"
     shutil.copytree(ROOT / "Platform", candidate, ignore=shutil.ignore_patterns("bin", "obj"))
+    client = Path(temp) / "Client"
+    shutil.copytree(ROOT / "Client", client)
+    # Markup, shell behavior, lazy Kendo controls and theme must all update.
+    for filename, hook in [
+        ("layout.html", '<div id="layout"'), ("header.html", "<header"),
+        ("navbar.html", "<nav"), ("right-sidebar.html", "<aside"),
+        ("page.html", "<section")
+    ]:
+        file = client / "layout" / filename
+        file.write_text(file.read_text(encoding="utf-8").replace(hook, hook + " data-updated", 1), encoding="utf-8")
+    for filename, anchor, statement in [
+        ("shell.ts", "export function start() {", 'document.body.dataset.updated = "yes";'),
+        ("controls.ts", "filters(change: () => void) {", 'this.root.querySelector(".filters")!.setAttribute("data-updated", "yes");')
+    ]:
+        file = client / filename
+        file.write_text(file.read_text(encoding="utf-8").replace(anchor, anchor + statement), encoding="utf-8")
+    with (client / "theme.css").open("a", encoding="utf-8") as css:
+        css.write("\nbody{--probe:new}\n")
     partial = candidate / "Views/Shared/_CrudTable.cshtml"
     partial.write_text('<p data-release-probe>Updated by Platform</p>\n' +
                        partial.read_text(encoding="utf-8"), encoding="utf-8")
@@ -60,9 +84,11 @@ with TemporaryDirectory() as temp, ExitStack() as hosts:
     with serve(ROOT / "Platform", 5310):
         check(browser, urls[1], "Platform", False)
     print("Existing release rendered. Rebuilding only a temporary copy of Platform.")
+    subprocess.run(["node", str(ROOT / "build.mjs"), "Platform"], cwd=temp, check=True)
     subprocess.run(["dotnet", "build", "-m:1", "-p:UseSharedCompilation=false",
                     "-p:NuGetAudit=false"], cwd=candidate, check=True)
-    check(browser, urls[1], "Local fallback", False)
+    for url in urls:
+        check(browser, url, "Local fallback", False)
     with serve(candidate, 5310):
         for url in urls + ["http://localhost:5310/work/billing"]:
             check(browser, url, "Platform", True)

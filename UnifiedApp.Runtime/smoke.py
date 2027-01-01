@@ -31,6 +31,7 @@ with sync_playwright() as pw:
     page.on("request", lambda request: traffic.append(request.url))
     component = base + "/ui/v1/crud-table"
     page.goto(base)
+    expect(page.locator("body")).to_have_attribute("data-shell-source", "Platform", timeout=15000)
     expect(page.locator("body")).to_have_attribute("data-crud-source", "Platform", timeout=15000)
     expect(page.locator("#health")).to_have_text("4 of 4 streams connected")
     page.evaluate("window.initialHeader = document.querySelector('header')")
@@ -107,25 +108,37 @@ with sync_playwright() as pw:
         solo = browser.new_page()
         solo.on("pageerror", lambda e: errors.append(str(e)))
         origin = f"http://localhost:{port}"
-        solo.on("request", lambda r: errors.append(r.url) if r.url != component and not r.url.startswith(origin + "/") else None)
+        requests = []
+        solo.on("request", lambda r: requests.append(r.url))
         solo.goto(origin)
         expect(solo.locator("body")).to_have_attribute("data-crud-source", "Platform")
+        expect(solo.locator("body")).to_have_attribute("data-shell-source", "Platform")
         expect(solo.locator("header")).to_contain_text(host)
+        solo.locator("#toggle").click()
+        expect(solo.locator("#rail")).to_be_hidden()
+        solo.locator("#toggle").click()
+        expect(solo.locator("#rail")).to_be_visible()
         expect(solo.locator("#health")).to_have_text("1 of 1 streams connected")
         for title in titles:
             key = title.lower()
             fragment = solo.request.get(f"{origin}/views/{key}")
             assert fragment.ok and "text/html" in fragment.headers["content-type"]
             html = fragment.text()
-            assert f'data-page="{key}"' in html and f"<h1>{title}</h1>" in html
-            assert "data-crud-slot" in html and "<table>" not in html and "<script" not in html
+            assert f'data-page="{key}"' in html and f">{title}</h1>" in html
+            assert "<header" not in html and "<table>" not in html and "<script" not in html
             solo.locator("nav").get_by_text(title, exact=True).click()
             expect(solo.locator("h1")).to_have_text(title)
             expect(solo.locator("tbody tr").first).to_be_visible()
             expect(solo.locator(".filters .k-dropdownlist")).to_be_visible()
         # Cold standalone startup must work without even a cached Platform response.
-        solo.route(component, lambda route: route.abort())
+        remote = [url for url in requests if not url.startswith(origin + "/")]
+        assert remote.count(base + "/dist/shell.json") == remote.count(component) == 1, remote
+        assert len([url for url in remote if url.startswith(base + "/dist/shell-")]) == 1, remote
+        assert len([url for url in remote if url.startswith(base + "/dist/theme-")]) == 1, remote
+        assert len(remote) == 4, remote
+        solo.route(base + "/**", lambda route: route.abort())
         solo.reload()
+        expect(solo.locator("body")).to_have_attribute("data-shell-source", "Local fallback")
         expect(solo.locator("body")).to_have_attribute("data-crud-source", "Local fallback")
         expect(solo.locator("tbody tr").first).to_be_visible()
         solo.locator("#new").click()

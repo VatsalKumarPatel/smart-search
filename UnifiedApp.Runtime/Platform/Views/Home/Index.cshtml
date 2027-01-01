@@ -4,32 +4,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Harbor • Operations</title>
-    <link rel="stylesheet" href="@Model["css"]">
-    <script type="module" src="@Model["module"]"></script>
+    <title>Loading…</title>
+    <script type="module" src="@Model["bootstrap"]"></script>
 </head>
 <body data-host="@Model["host"]">
-<header>
-    <a class="brand" href="/"><b>+</b> Harbor</a>
-    <span>Operations workspace</span>
-    <button id="toggle" aria-expanded="true" aria-controls="rail">Activity</button>
-    <strong class="avatar">VP</strong>
-</header>
-<div id="layout">
-    <nav aria-label="Main">
-        <a href="/">Overview</a>
-        <div id="modules"></div>
-        <small>Platform</small>
-        <a href="/work/runtime">Runtime</a>
-        <p>Synthetic data<br>Local demo • v1</p>
-    </nav>
-    <main tabindex="-1"></main>
-    <aside id="rail">
-        <h2>Live activity</h2>
-        <p id="health" role="status"></p>
-        <div id="feed"></div>
-    </aside>
-</div>
-<dialog aria-labelledby="dialogTitle"></dialog>
+    <p role="status">Loading workspace…</p>
 </body>
 </html>

@@ -6,3 +6,8 @@ declare module "*.html" {
     const html: string;
     export default html;
 }
+
+declare module "*.cshtml" {
+    const html: string;
+    export default html;
+}

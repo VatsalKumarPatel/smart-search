@@ -28,7 +28,8 @@ sequenceDiagram
     participant A as Billing MVC
     participant M as Medical MVC
     B->>P: GET /work/billing
-    P-->>B: Shell with hashed runtime and theme
+    P-->>B: Entry document and local bootstrap
+    B->>P: Resolve shell.json and load JS and CSS
     B->>P: GET /ui/v1/crud-table once
     P-->>B: Shared Razor template
     B->>A: Open /events and GET /api/invoices
@@ -52,19 +53,68 @@ CoreApp and Clinical follow the same pattern. The browser handles navigation und
 
 The sample uses fixed route and origin mappings. A new business route requires a shell change today. For larger estates, keep an approved registry of origins and let each publish menu definitions and supported routes. Match route prefixes to the owning origin and reject collisions. Resolve module-relative URLs against that origin. Never accept an executable URL from user input.
 
+## How the shared shell starts
+
+A standalone entry at 5312 and a unified entry at 5310 run the same [ShellLoader](Client/bootstrap.ts). The local Razor document supplies the host identity and a fingerprinted entry script. That small entry script stays compatible across releases. The shell is selected once per document.
+
+```mermaid
+flowchart TD
+    A["Open Billing or Platform"] --> B["Local MVC document and bootstrap"]
+    B --> C["Request Platform shell.json"]
+    C --> D{"Contract and assets available?"}
+    D -->|Yes| E["Platform shell JS and theme"]
+    D -->|No| F["Local snapshot JS and theme"]
+    E --> G["Mount shared layout once"]
+    F --> G
+    G --> H["Header, navbar and activity sidebar"]
+    G --> I["Page outlet and shared dialog"]
+    I --> J["Business MVC fragment and page module"]
+    J --> K["Kendo controls and business API"]
+```
+
+The loader checks the release contract and restricts asset paths to the expected filenames on the configured Platform origin. It prepares the theme and ES module in parallel. The module exports a start function so a late response cannot mount a second shell. The stylesheet stays inactive until the release is selected. A failed download, invalid descriptor or five-second startup timeout triggers the local release. A failed stylesheet is removed. A bug after the selected module starts can still break the page. Roll back the release in that case.
+
+| Shared source | Published behavior |
+| --- | --- |
+| [Layout](Client/layout/layout.html), [header](Client/layout/header.html), [navbar](Client/layout/navbar.html), [right sidebar](Client/layout/right-sidebar.html), [page frame](Client/layout/page.html) | Bundled as markup inside the fingerprinted shell module. One import loads all five. |
+| [Shell](Client/shell.ts), [runtime classes](Client/runtime), [data and SSE](Client/data.ts) | Execute in the browser document, including when the script was downloaded from Platform by Billing. |
+| [Theme](Client/theme.css) | Fingerprinted CSS selected by the same release descriptor. |
+| [Grid](Client/grid.ts) and [controls](Client/controls.ts) | Loaded once on the first CRUD page. Matching mirrors are interchangeable. A new fingerprint loads from the selected shell origin. |
+| [Page factory](Client/page.ts) | Built once per business module with that app's page configuration. Only business definitions and contract adapters belong here. |
+| [BusinessApp.props](Services/BusinessApp.props) | Defines the common .NET project setup once. The business hosts link the minimal entry view and controller, with no linked UI layout. |
+
+```mermaid
+sequenceDiagram
+    participant B as Standalone Billing tab
+    participant A as Billing 5312
+    participant P as Platform 5310
+    B->>A: GET /work/billing
+    A-->>B: Local bootstrap and host identity
+    B->>P: GET /dist/shell.json
+    alt Compatible Platform release
+        B->>P: Import shell and load theme
+        B->>P: GET /ui/v1/crud-table
+    else Platform unavailable
+        B->>A: Import snapshot and load local theme
+        B->>B: Use embedded table
+    end
+    B->>A: Load Billing view, module, API and stream
+    B->>B: Render the selected page
+```
+
 ## Which requests reach port 5310?
 
 A physical URL, a browser history entry and a network request are different things. Every business link includes its owning origin. In unified mode NavigationManager intercepts only registered destinations and updates the path using same-origin history. PageLoader requests the manifest and Razor fragment on the business host. ResourceManager imports that host's JavaScript. API reads, writes and streams go directly to the same service. Opening the URL in a new tab uses the business host's MVC document. Switching the address bar between ports necessarily creates a new document, so that mode trades away persistent widgets and stream reuse.
 
-The build emits the same fingerprinted grid and Kendo bundle on each host. The shell embeds the expected path. The first compatible remote supplies that bundle, and all later pages share the same promise. During a mixed release a different or missing fingerprint makes the shell use its own pinned asset. The shell is still required for initial unified entry, full refresh, and that version fallback. If the matching remote cannot serve its advertised file the page exposes Retry. Never publish a manifest before its assets are available.
+For a matching build, the same fingerprinted grid and Kendo bundle is available on each host. The shell embeds the expected path. The first compatible remote supplies that bundle, and all later pages share the same promise. During a mixed release a different or missing fingerprint makes the browser request the pinned asset from the selected module origin. This can be a one-time Platform request after startup during an upgrade. The shell is still required for initial unified entry, full refresh, and that version fallback. If the matching remote cannot serve its advertised file the page exposes Retry. Never publish a manifest before its assets are available.
 
 The browser test blocks 5310 after bootstrap, then visits all twelve business pages, checks the four original streams and counts network requests for controls and application scripts. This verifies request routing on matching builds. It does not measure production throughput or prove a particular server was overloaded.
 
 ## Build and release boundaries
 
 - esbuild compiles TypeScript before deployment. The browser sees only JavaScript. Strict `tsc` checks are a separate step because transpilation alone does not validate types.
-- The feature teams import the Platform interface as a type. No component code is copied into a business bundle. In separate repositories, publish declarations as a private npm package. Keep backend DTOs and stable C# utilities in NuGet when useful.
-- New manifests use version 4 for the slot. The loader also accepts version 3 business views containing the previous complete table. The loader checks it and validates asset paths. Business manifests revalidate on entry. A new URL can load a new module in an existing document. The shell stays on its initial release until reload.
+- The feature teams import the Platform interface as a type. Page modules contain configuration and a factory. The independently generated fallback is a different asset. In separate repositories, publish declarations as a private npm package. Keep backend DTOs and stable C# utilities in NuGet when useful.
+- New business manifests use version 5 for heading-only Razor views. The current loader accepts the older v3 complete grid and v4 slot views. The separate shell descriptor is version 1. The loader checks it and validates asset paths. Business manifests revalidate on entry. A new URL can load a new module in an existing document. The shell stays on its initial release until reload.
 - Publish hashed assets first and switch manifests last. Keep old assets through the session and rollback window. Publish new versions to a small cohort, run consumer tests, observe error rates, then promote. Roll back by switching to the last good manifest. Breaking changes need concurrent contract support or coordinated migration. Periodically refresh long-running documents to bound the number of imported releases.
 - Static assets may use a CDN. Keep credentials, tenant configuration, antiforgery values and personalized markup out of immutable templates. The shell and API responses use no-store. A service worker is optional. Measure ordinary HTTP caching first.
 
@@ -78,19 +128,19 @@ Only the hashed JavaScript and CSS use immutable caching. MVC fragments contain 
 
 ## Runtime table release matrix
 
-| Change | Deploy | When it becomes visible |
+| Change | Deploy | Visibility |
 | --- | --- | --- |
-| Compatible table markup, explanatory text or heading | Platform only | New documents and refreshes in both modes |
-| Page heading or business-specific view | Its MVC application | After the fragment cache expires or is cleared |
-| Updated offline snapshot | Rebuild the hosts that need the new embedded copy | New documents using fallback |
-| New widget behavior or a breaking DOM contract | Stage a compatible loader and controls first, then the template | After compatible consumers deploy and reload |
-| Shared outer layout and shell assets | Platform for unified mode, rebuild standalone copies to update their own shell | Next document load |
+| Layout, header, navbar, sidebar, page frame, shell TypeScript, theme or shared controls | Platform only | Refresh either mode with Platform online |
+| Compatible shared CRUD markup | Platform only | New document or refresh |
+| Feature view, page definitions or business endpoint | Owning app | Current manifest and view cache policy |
+| New offline baseline | Republish hosts that require the newer snapshot | Next fallback startup |
+| Incompatible bootstrap or business contracts | Stage versioned support before switching consumers | After migration |
 
-**Release order.** Publish the v1 endpoint and upgraded platform loader first. Allow old tabs to refresh before deploying slot-based business views and their v4 manifests together. A v3 view with its full table still works in the new loader. Once migrated, keep the v1 hooks stable. Roll back a compatible markup change by restoring the previous Platform artifact. For a breaking change, retain v1 while migrating to a separate versioned endpoint.
+**Initial rollout.** Deploy the new Platform first. Allow older shell sessions to refresh before rolling out v5 business views. Each app needs one release to install the runtime bootstrap. After that, run `node build.mjs Platform` and publish only Platform for compatible common changes. Retain previous hashed assets while old documents exist. Publish files before the descriptor, switch releases atomically and restore the previous Platform release for rollback. Existing documents do not hot-swap running JavaScript. The v1 table hooks must remain compatible across releases.
 
-**Availability.** The browser requests `http://localhost:5310/ui/v1/crud-table` immediately and shares a single promise. Home and Runtime can render independently. A CRUD page waits for the result alongside its other assets. A failure, timeout after 2.5 seconds, redirect, invalid response type, unexpected markup or incompatible version selects the embedded [v1 snapshot](Client/runtime/crud-v1.fallback.html) for this document. A reload tries Platform again. A cold unified entry still needs the Platform server. A standalone entry does not. The offline snapshot intentionally remains stable until separately refreshed and tested.
+**Fallback.** Each business deployment has a generated snapshot, including the same table markup as the build-time Platform partial. Keep that partial plain HTML so it also works as a text asset. When an online shell encounters a bad table response or a 2.5-second table timeout it uses its embedded template. A fully local shell skips the remote table request. Runtime reports shell and table sources separately. An offline unified entry cannot load if Platform itself is down. Start a standalone host instead.
 
-**Trust boundary.** The four allowed localhost origins make a credential-free GET. Platform receives no business rows or configuration. The template is trusted UI code, and the selector checks only detect compatibility problems. They do not sanitize arbitrary HTML. In deployment use an approved HTTPS origin, restrict CORS and CSP to trusted sources and keep sensitive data out of the template. The demo endpoint and origin list are local development settings.
+**Trust.** A script imported from Platform executes with the business document's authority. Treat Platform as a trusted publisher, restrict deployments, and use HTTPS with approved origins and CSP outside this demo. The current localhost allowlist permits the four standalone origins. Platform receives no feature records. Release paths and template hooks are compatibility checks, not a security sandbox.
 
 ## Ownership, state and failure modes
 
@@ -104,9 +154,7 @@ Unified mode reads four primary collections for the dashboard and refreshes a se
 
 ## Standalone deployment tradeoff
 
-The outer document still has a build-time fallback for independent operation. Each business project links the same Razor view and HomeController source, and the asset builder emits a local copy of the shell and its lazy chunks. The server marks the host in the Razor document. That value limits standalone navigation, data requests and SSE to the current origin. Unified mode never downloads those fallback shells. It imports only the selected remote's own factory and view, sharing a single Kendo runtime across all applications. The diagnostic count tracks four factory URLs, even though there are twelve pages.
-
-The standalone shell keeps working independently. This layout copy is separate from the runtime table template, which online standalone hosts also receive from Platform. In a multi-repository rollout, version a standalone bootstrap artifact or allow a platform-hosted fallback when offline independence is unnecessary. Keep a prior release until all clients support the new contract. Contract 4 maps collection keys to MVC view routes and passes the selected key to the factory.
+Independent offline startup requires local bytes. The build creates the snapshot from the same sources as Platform. No team maintains a second copy of common component code. Snapshots consume deployment storage and can become older than the online release. A business host still owns the stable bootstrap, MVC actions, page data and API logic. A business-specific contract change can require its own deployment.
 
 ## Kendo UI Core today and commercial migration plan
 

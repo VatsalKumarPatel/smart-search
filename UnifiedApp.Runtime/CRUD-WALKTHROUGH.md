@@ -10,30 +10,32 @@ There are three distinct kinds of reuse. They have different deployment and memo
 
 | What is reused | When | What remains separate |
 | --- | --- | --- |
-| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) markup | Only Platform compiles it. Each document fetches it once at startup. | Every page gets a new clone with its own field labels and statuses. |
+| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) markup | Only Platform compiles it. The central shell fetches it once at startup. | Every page gets a new clone with its own field labels and statuses. |
 | [Grid](Client/grid.ts) and [Kendo controls](Client/controls.ts) JavaScript | The document loads a shared controls bundle on first use | Each page gets a new Grid instance, its own handlers, filter state and widget references. |
 | [Workspace and ItemsController](Services/Workspace.cs) source | The business projects compile the same C# scaffolding | Each running host has its own catalog. Each collection has a separate dictionary, lock, ID sequence and revision counter. |
 
 ```mermaid
 flowchart TD
-    A["Unified or standalone document"] --> B["Fetch Platform template once"]
+    A["Local bootstrap"] --> X{"Platform shell ready?"}
+    X -->|No| E
+    X -->|Yes| B["Fetch Platform template once"]
     B --> C{"Compatible response in time?"}
     C -->|Yes| D["Platform Razor markup"]
     C -->|No| E["Bundled v1 fallback"]
     D --> F["One prototype per document"]
     E --> F
     F --> G["Clone and bind field definitions"]
-    H["Business MVC view with empty slot"] --> G
+    H["MVC heading in shared page frame"] --> G
     G --> I["Mount Kendo widgets and draw API rows"]
 ```
 
 **Deployment consequence.** [Platform's controller](Platform/Controllers/ComponentsController.cs) owns the shared template. [Billing](Billing/Billing.csproj) and the other business projects have no project link to `_CrudTable.cshtml`. For compatible markup changes, deploy Platform alone. Both modes pick up the new template on the next document load. An already open document keeps its current version. See the [release exercise](README.md#prove-a-platform-only-change).
 
-**What happens without Platform?** An independent business host serves its own entry document, assets, views and data. [CrudTemplate](Client/runtime/CrudTemplate.ts) falls back to a [bundled snapshot](Client/runtime/crud-v1.fallback.html) if the endpoint fails or takes longer than 2.5 seconds. This also works on a first visit. Runtime identifies the source. The snapshot is intentionally independent of the live partial. It may look older until a refresh reaches Platform or the snapshot itself is updated.
+**What happens without Platform?** An independent business host serves its own entry document, assets, views and data. [CrudTemplate](Client/runtime/CrudTemplate.ts) falls back to a snapshot generated from the same partial at build time if the endpoint fails or takes longer than 2.5 seconds. This also works on a first visit. Runtime identifies the source. When the shell itself falls back, it uses the snapshot immediately. It may look older until a refresh reaches Platform or the snapshot itself is updated.
 
 ## 2. Trace one invoice page from the controller to the browser
 
-The full document and the business fragment are different responses. On a refresh, [HomeController](Platform/HomeController.cs) returns [Index.cshtml](Platform/Views/Home/Index.cshtml) with the header, navigation, main outlet, activity panel and shared dialog. During normal SPA navigation that document stays mounted.
+The full document and the business fragment are different responses. On a refresh, [HomeController](Platform/HomeController.cs) returns [Index.cshtml](Platform/Views/Home/Index.cshtml) with a local [bootstrap](Client/bootstrap.ts). It chooses the release as shown in the [startup diagram](ARCHITECTURE.md#how-the-shared-shell-starts). The selected [shell](Client/shell.ts) mounts the header, navigation, main outlet, activity panel and shared dialog. During normal SPA navigation that document stays mounted.
 
 | URL | What to look for |
 | --- | --- |
@@ -53,11 +55,14 @@ At startup, [DemoHost](Services/Workspace.cs) reads [Billing/pages.json](Billing
 public IActionResult Invoices() => PartialView(pages["invoices"]);
 ```
 
-The controller route adds `/views`. MVC uses the action name to find [Views/Billing/Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). That view creates the section marked `data-grid` and `data-page="invoices"`, the heading and the Add button. The view reserves a place for the centrally supplied markup.
+The controller route adds `/views`. MVC uses the action name to find [Views/Billing/Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). The view returns a caption and a heading.
 
 ```cshtml
-<div data-crud-slot></div>
+<small>Billing / Invoices</small>
+<h1 data-page="@Model.Key">@Model.Title</h1>
 ```
+
+[ViewManager](Client/runtime/ViewManager.ts) checks that the heading identifies invoices and inserts it into the [shared page frame](Client/layout/page.html). This frame supplies the section, Add button and empty `data-crud-slot`. Changing the frame is a Platform release.
 
 The [template loader](Client/runtime/CrudTemplate.ts) checks the v1 version marker, table controls, form hooks and absence of script elements. It clones the validated template, fills the labels using text content, creates option elements and configures the detail input. It replaces the slot before Kendo initialization. A new clone keeps the previous page's statuses, filter values and widget wrappers out of the next page.
 
@@ -75,10 +80,10 @@ sequenceDiagram
     S->>S: Dispose previous page and update history
     S->>L: Load Billing with key invoices
     L->>B: GET /dist/manifest.json
-    B-->>L: Contract 4 and resource paths
+    B-->>L: Contract 5 and resource paths
     par Razor markup
         L->>B: GET /views/invoices
-        B-->>L: Heading and table slot
+        B-->>L: Caption and heading
     and App module
         L->>B: Import Billing module on cache miss
     and Controls
@@ -100,7 +105,7 @@ This diagram assumes matching builds and Billing as the first business page. The
 | [ViewManager](Client/runtime/ViewManager.ts) | Checks the expected path, parses HTML off-screen and checks the page key and absence of script tags. Use only trusted hosts. |
 | [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending and completed imports by URL. The first matching remote supplies the controls. A fingerprint mismatch uses the shell's pinned copy. |
 | [CrudTemplate](Client/runtime/CrudTemplate.ts) | Shares one request and supplies a fresh, bound clone to each page. |
-| [Billing page factory](Billing/page.ts) | Selects the matching options from the bundled JSON and calls `platform.createGrid(options)`. |
+| [Shared page factory](Client/page.ts) | Selects the matching options from the bundled JSON and calls `platform.createGrid(options)`. |
 
 The MVC server and TypeScript bundle consume the same JSON at different times. Deploy configuration and generated assets together. An outdated bundle can otherwise initialize widgets using options different from those rendered by Razor.
 
@@ -108,7 +113,7 @@ The MVC server and TypeScript bundle consume the same JSON at different times. D
 
 | Markup | Produced by | Browser behavior |
 | --- | --- | --- |
-| `[data-grid]`, `data-page`, `#new` | Individual business view | ViewManager identifies the root. Grid handles Add and Controls enhances the button. |
+| `[data-grid]`, `data-page`, `#new` | Shared frame and business heading | ViewManager copies the page key to the root. Grid handles Add and Controls enhances the button. |
 | Search and status filter | Shared partial | Search uses a native input. Kendo DropDownList raises the filter change callback. Both reset the page index. |
 | `#sort`, `tbody`, `.pages` | Shared partial | Grid sorts the filtered list, takes five rows, renders escaped cell values and updates Previous and Next. |
 | `[data-wait]`, `#retry` | Shared partial | A failed or pending snapshot can be fetched again without reloading the shell. |
@@ -212,7 +217,7 @@ A real invoice with line items, taxes, discounts and totals needs its own Razor 
 
 ## 7. Five-minute verification during a presentation
 
-1. Compare the business fragment, Platform table and JSON links in section 2. Find the slot in the first response, the empty `tbody` and form in the second, and the actual rows in the third. Show the combined result in Elements.
+1. Compare the business fragment, Platform table and JSON links in section 2. Find the heading in the first response, the empty `tbody` and form in the second, and the actual rows in the third. Show the combined result in Elements.
 2. Open DevTools Network and navigate from Invoices to Payments. Filter by `5312`. Show the new MVC route and collection request. A warm cache may satisfy the HTML request locally.
 3. Visit Runtime. Point out that three Billing pages share one page module and the document uses one controls bundle. The number of page instances changes as you navigate.
 4. Demonstrate the two-tab revision conflict from section 4. Explain why SSE delivers cursors and why the server still checks each write.

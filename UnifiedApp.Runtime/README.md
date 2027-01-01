@@ -4,7 +4,9 @@ Can we update a shared grid, header or navigation once and still ship Billing in
 
 **Local demonstration only.** Use synthetic data. Each host has a separate in-memory store that resets on restart. There is no login, tenant boundary or durable database. Keep the listeners on localhost.
 
-**Platform owns the shared CRUD markup.** After the initial migration, deploy compatible changes to [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) on Platform alone. Both unified and standalone apps pick up the new markup on the next document load. An open tab keeps its current template. The four business hosts no longer compile that Razor file.
+**One Platform release updates all five online experiences.** After the one-time migration, publish compatible changes to the header, navigation, sidebar, layout, theme, CRUD template, shared JavaScript or Kendo controls on Platform alone. Refresh the browser to pick up the release. A standalone app can also start with Platform stopped, using a generated snapshot of its last local build.
+
+[See the startup and release diagrams](ARCHITECTURE.md#how-the-shared-shell-starts) and [run the release rehearsal](#prove-a-platform-only-change).
 
 ## Run the solution
 
@@ -33,7 +35,7 @@ Standalone mode has its own overview, navigation and one SSE connection. The com
 
 **Cross-check shared state.** Open [standalone Payments](http://localhost:5312/work/billing/payments) next to [unified Payments](http://localhost:5310/work/billing/payments). Create a payment on one side. Its status and amount appear on the other via the same Billing API and SSE cursor. Try editing from the other window. Payments, refunds and invoices are independent demonstration lists. Only invoices determine the dashboard balance.
 
-The four business projects each serve a standalone Razor entry point plus three controller-rendered Razor partial views, a TypeScript page factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
+The four business projects each serve a standalone Razor entry point plus three controller-rendered Razor partial views, a page module generated from the shared TypeScript factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
 
 ## Verify direct links and JavaScript loading
 
@@ -44,6 +46,7 @@ The four business projects each serve a standalone Razor entry point plus three 
 
 | TypeScript class | Responsibility |
 | --- | --- |
+| [ShellLoader](Client/bootstrap.ts) | Selects one Platform release or its local fallback before starting the workspace |
 | [NavigationManager](Client/runtime/NavigationManager.ts) | Handles normal, direct and modified clicks, Back and Forward |
 | [PageLoader](Client/runtime/PageLoader.ts) | Resolves the owning app manifest and loads its view and scripts concurrently |
 | [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending imports, caches modules by full URL, tracks reuse and owns one controls runtime |
@@ -65,18 +68,18 @@ Both modes fetch the same HTML from the business controller. For example, loadin
 | Medical | [MedicalController](Medical/Controllers/MedicalController.cs) | [Records, Prescriptions, Tests](Medical/Views/Medical) | `/views/records`, `/views/prescriptions`, `/views/tests` |
 | Clinical | [ClinicalController](Clinical/Controllers/ClinicalController.cs) | [Visits, Referrals, Tasks](Clinical/Views/Clinical) | `/views/visits`, `/views/referrals`, `/views/tasks` |
 
-Each action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The business view renders a heading, Add button and empty `data-crud-slot`. [Platform's controller](Platform/Controllers/ComponentsController.cs) serves [the shared table](http://localhost:5310/ui/v1/crud-table) separately. The browser binds the selected labels, status choices and amount input mode, then initializes Kendo and draws rows. No application server fetches another server's HTML.
+Each MVC action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The view supplies the business heading and caption. [ViewManager](Client/runtime/ViewManager.ts) inserts them into the common [page frame](Client/layout/page.html). [Platform's controller](Platform/Controllers/ComponentsController.cs) serves [the table](http://localhost:5310/ui/v1/crud-table) separately. The shell binds labels and statuses before initializing Kendo. No application server forwards business requests.
 
 ## Prove a Platform-only change
 
-1. Start the five hosts in separate terminals with the commands above. Open [unified Invoices](http://localhost:5310/work/billing) and [standalone Payments](http://localhost:5312/work/billing/payments). Check **Runtime → CRUD template** for **Platform**.
-2. In `Platform/Views/Shared/_CrudTable.cshtml`, change the Actions heading to Row actions. Stop and restart **only** Platform with `npm run start:platform`. Keep all four business processes running. The group launcher stops all hosts together, so use separate terminals for this exercise.
-3. Refresh both browser tabs. Both headings now read Row actions. Filter Network by `crud-table`. There is one template request per document and none per grid navigation. API calls and SSE still go directly to their owning apps.
-4. Stop Platform again. Open a fresh tab on [standalone Team](http://localhost:5311/work/coreapp). Check **Runtime → CRUD template** for **Local fallback**. Try creating and editing a team member. The original bundled markup is available even without a prior successful visit. Restart Platform and reload to receive the latest shared UI.
+1. Use the five individual launch commands above so restarting Platform does not stop the business servers. Open [unified Invoices](http://localhost:5310/work/billing) and [standalone Payments](http://localhost:5312/work/billing/payments). In both tabs, **Runtime** shows the source of the shell and CRUD template, plus the loaded JavaScript URLs.
+2. Change Harbor in [header.html](Client/layout/header.html), the Live activity heading in [right-sidebar.html](Client/layout/right-sidebar.html), or the dashboard title in [shell.ts](Client/shell.ts). Stop and restart **only** Platform with `npm run start:platform`. This builds Platform's assets without writing any business application's output.
+3. Refresh both tabs. The new UI appears in both. Inspect Network for the Platform release descriptor, fingerprinted shell module, theme and template. Navigation among business pages reuses the document and continues to call each business host directly.
+4. Stop Platform. Open [standalone Team](http://localhost:5311/work/coreapp) in a fresh browser tab. Runtime shows **Local fallback**. Local navigation, Kendo, CRUD and SSE remain available. Restart Platform and refresh to receive the online release again.
 
-The initial switch to a slot and loader needs one coordinated migration. Later compatible table markup updates are independent. A new control requiring different JavaScript, the frozen fallback itself, or the standalone shell's linked layout still has separate deployment requirements. See [the release matrix](ARCHITECTURE.md#runtime-table-release-matrix).
+The four hosts share the source for the minimal entry document and launch protocol. Separate deployable copies of the generated fallback are needed for a first visit with Platform down. An old offline copy will not gain a new design until that host is republished. See the [release matrix](ARCHITECTURE.md#runtime-table-release-matrix).
 
-## Present the demo## Present the demo
+## Present the demo
 
 1. **Show the dashboard.** Start with the ₹12,000 seed balance. Open Overview in a second tab. In the first tab open Invoices, create a pending invoice for ₹500 and watch the second tab reach ₹12,500 without refreshing. Mark it Paid to return to ₹12,000. Delete it to restore the count.
 2. **Explain concurrent edits.** Open the same invoice for editing in both tabs. Save the first, then save the second. The stale form receives a conflict. Close and reopen it to get the new revision.
@@ -96,7 +99,7 @@ python -m playwright install chromium
 python smoke.py
 ```
 
-Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. The shared template is the one allowed cross-origin request for a standalone host.
+Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. Standalone documents allow the Platform manifest, common script, stylesheet and template. Business traffic stays local.
 
 For an automated release rehearsal, stop all demo servers after building, then run `python verify-platform-release.py`. This test launches the four business processes once, replaces only Platform with a temporary build containing a visible marker, and checks the marker in both modes. It also tests Billing with no Platform process. The temporary copy leaves the source views untouched.
 
@@ -106,15 +109,15 @@ For an automated release rehearsal, stop all demo servers after building, then r
 - [Shell](Client/shell.ts) resolves routes, imports remote pages and renders the dashboard.
 - [Data and streams](Client/data.ts) manages service snapshots and direct SSE.
 - [Shared grid](Client/grid.ts) owns the reusable CRUD interface. [Contracts](Client/contracts.ts) are type-only imports.
-- [Billing](Billing/page.ts) provides a small independently built remote. [Demo backend](Services/Workspace.cs) is linked as source into four hosts to avoid duplicating CRUD scaffolding. The hosts share no runtime data.
+- [One page factory](Client/page.ts) generates a distinct module for each host using its own page definitions. [Demo backend](Services/Workspace.cs) is linked as source into four hosts to avoid duplicating CRUD scaffolding. The hosts share no runtime data.
 - [Build](build.mjs) emits fingerprinted files into each host's own wwwroot. Generated assets are excluded from Git. Build assets **before** publishing a host, for example `node build.mjs Billing` followed by `dotnet publish Billing -c Release`.
 
 ## Kendo UI Core and TypeScript
 
 [Controls](Client/controls.ts) initializes real **Kendo UI Core** widgets. The shared grid uses a Kendo Button for Add and a DropDownList for filtering. Forms use TextBox, DropDownList and NumericTextBox for monetary amounts. Data rows, search, sorting and pagination use our own HTML table implementation. The commercial Telerik Grid is outside this demo.
 
-The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. If its fingerprint differs, the shell supplies the pinned build instead. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
+The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. When the fingerprint differs, the manager fetches the new controls from the origin of the selected shell module, including in standalone mode. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
 
-Each project's `page.ts` is a typed factory. Its `pages.json` supplies field labels, status options and monetary validation shared between frontend and server. The four servers use the same [MVC scaffolding](Services/Workspace.cs), with a separate store and concurrency revisions per collection. For example, Billing exposes `/api/invoices`, `/api/payments` and `/api/refunds`. The old single-list `/api/items` route has been replaced.
+Each project's `pages.json` supplies field labels, status options and monetary validation shared between frontend and server. The four servers use the same [MVC scaffolding](Services/Workspace.cs), with a separate store and concurrency revisions per collection. For example, Billing exposes `/api/invoices`, `/api/payments` and `/api/refunds`. The old single-list `/api/items` route has been replaced.
 
 Use [Kendo UI Core](https://github.com/telerik/kendo-ui-core) with the pinned npm dependencies. No CDN calls, license key or proprietary JS files are needed. Generated assets stay out of Git.

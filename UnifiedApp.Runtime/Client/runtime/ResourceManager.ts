@@ -42,7 +42,7 @@ export class ResourceManager {
         // One jQuery / Kendo runtime per document. During a rolling deploy the
         // shell can use its own pinned asset if the remote has a different build.
         if (!this.controls) {
-            this.controlsUrl = (mirror === GRID_ASSET ? origin : location.origin) + GRID_ASSET;
+            this.controlsUrl = (mirror === GRID_ASSET ? origin : new URL(import.meta.url).origin) + GRID_ASSET;
             this.controls = import(this.controlsUrl).catch(error => {
                 this.controls = undefined;
                 this.controlsUrl = "";

@@ -1,9 +1,3 @@
 @model PageDefinition
-<section data-grid data-page="@Model.Key" aria-label="@Model.Title">
-    <small>CoreApp / Workspace</small>
-    <div class="line">
-        <h1>@Model.Title</h1>
-        <button class="primary" id="new">+ Add @Model.Single</button>
-    </div>
-    <div data-crud-slot></div>
-</section>
+<small>CoreApp / Departments</small>
+<h1 data-page="@Model.Key">@Model.Title</h1>

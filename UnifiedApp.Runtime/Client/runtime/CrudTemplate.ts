@@ -1,15 +1,20 @@
-import fallback from "./crud-v1.fallback.html";
+import fallback from "../../Platform/Views/Shared/_CrudTable.cshtml";
 import type { GridOptions } from "../contracts";
 
-const endpoint = "http://localhost:5310/ui/v1/crud-table";
+declare const PLATFORM_ORIGIN: string;
+const endpoint = PLATFORM_ORIGIN + "/ui/v1/crud-table";
 
 // Keep one validated, unmodified prototype per document. A cancelled page
 // navigation must not cancel this shared request for the next page.
 export class CrudTemplate {
-    private readonly prototype = this.load();
     source = "Loading";
+    private readonly prototype = this.load();
 
     private async load() {
+        if (document.body.dataset.shellSource === "Local fallback") {
+            this.source = "Local fallback";
+            return this.parse(fallback);
+        }
         const timeout = new AbortController();
         const timer = setTimeout(() => timeout.abort(), 2500);
         try {

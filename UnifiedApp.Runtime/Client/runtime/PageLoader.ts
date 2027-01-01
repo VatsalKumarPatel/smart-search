@@ -14,7 +14,7 @@ export class PageLoader {
         const manifest = await fetch(origin + "/dist/manifest.json", {signal, cache: "no-cache"});
         if (!manifest.ok) throw Error("Manifest unavailable");
         const release = await manifest.json();
-        if (!["3", "4"].includes(release.contract)) throw Error("Unsupported contract");
+        if (!["3", "4", "5"].includes(release.contract)) throw Error("Unsupported contract");
         const [view, module, { Grid }, attach] = await Promise.all([
             this.views.load(service, release.views?.[key], signal),
             this.resources.loadPage(origin, release.module),
@@ -26,6 +26,8 @@ export class PageLoader {
         const instance = module.createPage({
             createGrid: options => {
                 attach(view.root, options);
+                const add = view.root.querySelector("#new");
+                if (add && !add.textContent) add.textContent = "+ Add " + options.single;
                 return new Grid(view.root, service, options);
             }
         }, key);
