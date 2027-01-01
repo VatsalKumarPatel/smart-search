@@ -1,0 +1,13 @@
+{
+  "name": "unifiedapp.runtime",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && node build.mjs && dotnet build -m:1 -p:UseSharedCompilation=false",
+    "start": "npm run build && node start.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

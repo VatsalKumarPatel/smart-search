@@ -1,0 +1,66 @@
+"""Run against a fresh demo. Requires Python Playwright and Chromium."""
+import os
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+    page = browser.new_page()
+    page.set_default_timeout(6000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    base = "http://localhost:5310"
+    page.goto(base)
+    expect(page.locator("#health")).to_have_text("4 of 4 streams connected")
+    page.evaluate("window.initialHeader = document.querySelector('header')")
+    assert page.evaluate("window.scrollY") == 0
+    peer = browser.new_page()
+    peer.goto(base + "/work/billing")
+    expect(peer.locator("tbody tr")).to_have_count(5)
+    for title in ["Team", "Invoices", "Records", "Visits"]:
+        page.locator("nav").get_by_text(title, exact=True).click()
+        page.locator("#new").click()
+        page.locator('[name=name]').fill("Smoke <item>")
+        page.locator('[name=detail]').fill("25")
+        page.get_by_text("Save", exact=True).click()
+        expect(page.locator("dialog")).not_to_be_visible()
+        page.locator("[type=search]").fill("Smoke")
+        expect(page.locator("tbody")).to_contain_text("Smoke <item>")
+        if title == "Invoices":
+            expect(peer.locator("tbody")).to_contain_text("Smoke <item>")
+            peer.get_by_text("Edit", exact=True).first.click()
+        expect(page.locator("tbody tr")).to_have_count(1)
+        page.get_by_text("Edit", exact=True).click()
+        page.locator('[name=detail]').fill("27")
+        page.get_by_text("Save", exact=True).click()
+        expect(page.locator("tbody")).to_contain_text("27")
+        if title == "Invoices":
+            peer.get_by_text("Save", exact=True).click()
+            expect(peer.get_by_role("alert")).to_contain_text("changed")
+            peer.close()
+        page.locator("[data-delete]").click()
+        page.locator("dialog [type=submit]").click()
+        expect(page.locator("#results")).to_contain_text("No matching items")
+        print(title, "CRUD passed")
+    page.go_back()
+    expect(page.locator("h1")).to_have_text("Records")
+    page.go_forward()
+    expect(page.locator("h1")).to_have_text("Visits")
+    page.get_by_text("Runtime", exact=True).click()
+    expect(page.locator("main")).to_contain_text("1 active")
+    expect(page.locator("main")).to_contain_text("4 distinct")
+    assert page.evaluate("window.initialHeader === document.querySelector('header')")
+    page.route("**/dist/manifest.json", lambda route: route.abort())
+    page.locator("nav").get_by_text("Invoices").click()
+    expect(page.locator("h1")).to_have_text("Workspace unavailable")
+    page.unroute("**/dist/manifest.json")
+    page.get_by_text("Retry", exact=True).click()
+    expect(page.locator("h1")).to_have_text("Invoices")
+    page.locator("#next").click()
+    expect(page.locator(".pages")).to_contain_text("6–8")
+    page.locator("select").select_option("Paid")
+    expect(page.locator("tbody tr")).to_have_count(3)
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not errors, errors
+    browser.close()
+    print("Direct SSE, conflict, history and lifecycle passed")

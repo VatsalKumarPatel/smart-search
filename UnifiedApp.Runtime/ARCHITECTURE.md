@@ -1,0 +1,91 @@
+# Decision guide for the MVC platform pilot
+
+## Proposal for engineering leadership
+
+Approve a pilot with one platform owner and one feature team. Use Billing as the first consumer. Demonstrate a shared UI release without rebuilding business apps, an independent Billing rollback, and a repeatable performance comparison before migrating other teams. Keep an ordinary full-page link available for each unmigrated screen.
+
+The cost of moving shared UI out of NuGet is a wider failure impact. A platform defect can reach every team simultaneously. Contract tests, staged rollout, retained releases and a rollback rehearsal are part of the investment. Measure release coordination hours alongside browser performance.
+
+## What changes and why
+
+| Current problem or hypothesis | Proposed change | Evidence to collect |
+| --- | --- | --- |
+| Common Razor UI copied into each release through a shared package | Serve the shell and shared controls from Platform | Count consuming app rebuilds for a theme change |
+| Synchronous Kendo loading delays parsing of HTML | Remove inline dependencies where migrated, schedule scripts in order | Compare HTML parse stalls, first paint and main-thread work |
+| Full navigation creates a fresh JS context | Replace the business outlet, retain the document | Count document loads and library evaluations |
+| Kendo wrappers resize after hydration | Reserve space using final theme dimensions | Inspect layout shift sources and CLS |
+| Hidden tabs and dialogs initialize eagerly | Create controls on first use and dispose on close | Compare initial CPU with first interaction latency |
+| Page-specific IIFEs can outlive the DOM through listeners | Explicit page factories and disposal ownership | Compare retained objects after repeated transitions |
+| Independent servers need live updates | One browser-owned stream per service in each tab | Inspect streams, reconnects, latency and connection counts |
+| Cross-app deployment dependency | Versioned artifacts and an explicit interface | Exercise compatible upgrade, incompatible manifest and rollback |
+
+## Request flow
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant P as Platform MVC
+    participant A as Billing MVC
+    participant M as Medical MVC
+    B->>P: GET /work/billing
+    P-->>B: Shell with hashed runtime and theme
+    B->>A: Open /events and GET /api/items
+    B->>M: Open /events and GET /api/items
+    B->>A: Revalidate manifest
+    par Template
+        B->>A: Fetch hashed HTML
+    and Behavior
+        B->>A: Import hashed ES module
+    end
+    B->>B: Create and mount shared grid
+    B->>A: PUT invoice with revision
+    A-->>B: Saved item or conflict
+    A-->>B: SSE cursor when state changes
+    B->>A: Refresh snapshot if cursor changed
+    B->>B: Navigate, dispose grid and retain shell
+    B->>M: Load medical manifest and assets
+```
+
+CoreApp and Clinical follow the same pattern. The browser handles navigation under the platform origin. A full reload requests the shell again. Each app owns its assets and endpoints. There is no request forwarding by Platform. A streaming-aware proxy is viable elsewhere, but this pilot deliberately leaves it out.
+
+The sample uses fixed route and origin mappings. A new business route requires a shell change today. For larger estates, keep an approved registry of origins and let each publish menu definitions and supported routes. Match route prefixes to the owning origin and reject collisions. Resolve module-relative URLs against that origin. Never accept an executable URL from user input.
+
+## Build and release boundaries
+
+- esbuild compiles TypeScript before deployment. The browser sees only JavaScript. Strict `tsc` checks are a separate step because transpilation alone does not validate types.
+- The feature teams import the Platform interface as a type. No component code is copied into a business bundle. In separate repositories, publish declarations as a private npm package. Keep backend DTOs and stable C# utilities in NuGet when useful.
+- Version 1 is the only supported contract. The loader checks it and validates asset paths. Business manifests revalidate on entry. A new URL can load a new module in an existing document. The shell stays on its initial release until reload.
+- Publish hashed assets first and switch manifests last. Keep old assets through the session and rollback window. Publish new versions to a small cohort, run consumer tests, observe error rates, then promote. Roll back by switching to the last good manifest. Breaking changes need concurrent contract support or coordinated migration. Periodically refresh long-running documents to bound the number of imported releases.
+- Static assets may use a CDN. Keep credentials, tenant configuration, antiforgery values and personalized markup out of immutable templates. The shell and API responses use no-store. A service worker is optional. Measure ordinary HTTP caching first.
+
+## Ownership, state and failure modes
+
+The document owns the header, sidebar, activity feed, dashboard snapshots and EventSources. The current page owns its root, event handlers, dialog and mutations. Abort the previous navigation before fetching another page. Dynamic imports cannot be aborted, so check the navigation signal before mounting. Closing a page aborts client requests. A server may already have applied a mutation, so reconcile using its current state.
+
+Classes clarify ownership. They cannot force garbage collection. Keep the imported module free of mutable page state. Dispose timers, subscriptions, observers and third-party widgets before removing their nodes. A weak reference registry alone cannot release objects captured by global listeners. A production nested component tree should dispose children first, unregister namespaced jQuery events and clean up popup DOM outside the outlet.
+
+Each SSE stream carries only a cursor. The demo checks the revision every second and sends periodic heartbeats. A changed cursor triggers a snapshot reload. The epoch changes on process restart. The activity feed is a bounded sync log, not an audit trail. Failed streams reconnect through EventSource. Last-known rows can remain visible while disconnected. Each new tab opens four more streams. Test real connection capacity, idle timeouts, HTTP protocol and reconnect bursts. A SharedWorker can potentially share subscriptions among compatible same-origin tabs after partitioning by user and tenant. It cannot initialize DOM-dependent controls for the page.
+
+The demo eagerly reads four small collections to populate the dashboard. At scale use summary endpoints, server paging and page-scoped detail queries. Replace polling with application change notifications and a durable event strategy where missed updates matter. Use durable storage with atomic concurrency tokens across hosts. Current records are synthetic and process-local. Restarts reset item revisions, so reload any open forms after a restart.
+
+## Kendo migration plan
+
+1. Inventory exact jQuery, Kendo, MVC adapter, theme, localization and licensing requirements. Keep the existing Tag Helpers on legacy pages until each flow has parity tests. Adding defer to Kendo alone can break inline initialization.
+2. Use the licensed library once in the shell in the correct dependency order. Begin with the full bundle for compatibility. Compare vendor-supported modular builds after capturing coverage across editing, exports, popups and rarely used features. Avoid overlapping dependencies.
+3. Replace the implementation behind `createGrid` with a typed adapter. Initialize only inside the supplied element, use unique widget identifiers, preserve transport serialization and server paging, and destroy the widget exactly once on disposal. Abort pending transports and detach external handlers.
+4. Verify editing, model binding, validation, keyboard navigation, accessibility, localization, permissions, export and tenant-specific columns. Extend the simple demo contract for these use cases before rollout.
+5. Match skeleton dimensions to the actual theme. The sample has a route placeholder and reserved table area. It does not prove zero layout shift. Workers may prepare data, but cannot share a compiled Kendo instance with the document.
+
+## Trust and operational gates
+
+All modules imported into this document have the shell's privileges. Use only trusted release pipelines. Treat remote HTML as executable-risk content even when it has no script tags. Isolate untrusted applications in a separate document. Do not rely on a class boundary, the manifest check or CORS for authorization.
+
+Before using real data, require HTTPS, authenticated sessions, API-level authorization and tenant validation, restricted origins, a reviewed CSP and antiforgery protection for cookie-authenticated writes. Validate identity and access on streams too. Native EventSource does not take arbitrary bearer headers. Test the actual SSO and cookie policies across production domains. Clear snapshots and close streams on logout or tenant switch. Disable any persistent cache for private data. This local demo implements none of the identity workflow.
+
+## Measurement and rollout
+
+Run the existing page and the pilot on the same machine, browser, data volume and throttling profile. Record cold load, warm reload, internal navigation and first use of a hidden control separately. Repeat each at least ten times and retain traces. Compare medians and tail cases. Record HTML generation time, transferred bytes, compile/evaluate time, long tasks, widget initialization, FCP, LCP, CLS, and click-to-ready using custom marks. Document-level metrics alone miss internal navigation.
+
+Cycle Team → Invoices → Records → Visits → Overview 50 times. After warm-up and garbage collection compare heap snapshots, detached nodes, listeners and retained widget instances. Verify one active page and four streams per tab. Simulate a missing manifest, an unsupported contract, slow responses, rapid clicks and a failed deployment. Verify the other routes remain usable and the prior version can be restored.
+
+Proceed from a pilot to a second application only after parity, isolation, rollback and performance checks pass. No Kendo speedup, production capacity, memory plateau or deployment savings have been measured by this repository's smoke test.
