@@ -1,0 +1,14 @@
+@model Dictionary<string,string>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Loading…</title>
+    <style id="initial-style">@Html.Raw(Model["critical"])</style>
+    <script type="module" src="@Model["bootstrap"]"></script>
+</head>
+<body data-host="@Model["host"]">
+    @Html.Raw(Model["initial"])
+</body>
+</html>

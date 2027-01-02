@@ -1,0 +1,27 @@
+{
+  "name": "unifiedapp.runtime",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc && tsc -p Client/worker && node build.mjs && dotnet build -m:1 -p:UseSharedCompilation=false",
+    "start": "npm run build && node start.mjs",
+    "start:platform": "node build.mjs Platform && dotnet run --project Platform",
+    "start:coreapp": "node build.mjs CoreApp && dotnet run --project CoreApp",
+    "start:billing": "node build.mjs Billing && dotnet run --project Billing",
+    "start:medical": "node build.mjs Medical && dotnet run --project Medical",
+    "start:clinical": "node build.mjs Clinical && dotnet run --project Clinical",
+    "start:optimized": "npm run build:release && node start.mjs --release --warm",
+    "build:release": "tsc && tsc -p Client/worker && node build.mjs && dotnet build -c Release -m:1 -p:UseSharedCompilation=false"
+  },
+  "devDependencies": {
+    "@types/jquery": "3.5.34",
+    "esbuild": "0.28.2",
+    "sass": "1.97.3",
+    "typescript": "6.0.3"
+  },
+  "dependencies": {
+    "@progress/kendo-theme-default": "14.12.0",
+    "jquery": "3.7.1",
+    "kendo-ui-core": "2026.4.1214"
+  }
+}

@@ -1,0 +1,8 @@
+@use "@progress/kendo-theme-default/scss/dropdownlist/index" as dropdown;
+@use "@progress/kendo-theme-default/scss/button/index" as button;
+@use "@progress/kendo-theme-default/scss/textbox/index" as textbox;
+@use "@progress/kendo-theme-default/scss/numerictextbox/index" as numeric;
+@include dropdown.kendo-dropdown-list--styles();
+@include button.kendo-button--styles();
+@include textbox.kendo-textbox--styles();
+@include numeric.kendo-numeric-textbox--styles();

@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "CoreApp": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5311",
+      "launchBrowser": false
+    }
+  }
+}

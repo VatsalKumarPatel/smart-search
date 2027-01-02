@@ -1,0 +1,9 @@
+{
+  "profiles": {
+    "Platform": {
+      "commandName": "Project",
+      "applicationUrl": "http://localhost:5310",
+      "launchBrowser": false
+    }
+  }
+}
