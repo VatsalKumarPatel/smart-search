@@ -1,5 +1,7 @@
 # Harbor | UnifiedApp.Runtime
 
+[Three-minute presenter guide (PDF)](EHR-Demo-Explained.pdf) explains how the four applications work together, why the first visit can take longer, and what to show a non-technical audience.
+
 Can we update a shared grid, header or navigation once and still ship Billing independently? This working .NET 8 MVC example puts the shared UI in its own deployable host. Compare it with [UnifiedApp.Direct](../UnifiedApp.Direct), where CoreWeb hosts the layout and the apps reference Shared.Ui.
 
 **Synthetic data only.** Each host resets on restart. Anyone can choose an Administrator persona in this local sandbox. There is no real login or durable database. Keep it on localhost and never use patient data.
