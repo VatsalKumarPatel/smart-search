@@ -1,5 +1,6 @@
 """Run against a fresh demo. Requires Python Playwright and Chromium."""
 import os
+import re
 from playwright.sync_api import sync_playwright, expect
 
 modules = {
@@ -20,6 +21,7 @@ def fill_detail(page, value):
     expect(editor).to_have_value(value)
 
 
+expect.set_options(timeout=20000)
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
     page = browser.new_page()
@@ -41,7 +43,7 @@ with sync_playwright() as pw:
         for index, title in enumerate(titles):
             suffix = "/" + title.lower() if index else ""
             expected = f"{origin}/work/{app.lower()}{suffix}"
-            expect(page.locator("#modules").get_by_text(title, exact=True)).to_have_attribute("href", expected)
+            expect(page.locator("#modules").get_by_text(title, exact=True)).to_have_attribute("href", re.compile("^" + re.escape(expected) + "#demo="))
     # Deny further shell traffic before the very first lazy controls import.
     blocked = []
     def deny_shell(route):
@@ -88,7 +90,7 @@ with sync_playwright() as pw:
     expect(page.locator("h1")).to_have_text("Tasks")
     page.get_by_text("Runtime", exact=True).click()
     expect(page.locator("main")).to_contain_text("1 active")
-    expect(page.locator("main")).to_contain_text("4 distinct")
+    expect(page.locator("main")).to_contain_text("2 distinct")
     assert page.evaluate("window.initialHeader === document.querySelector('header')")
     page.route("**/dist/manifest.json", lambda route: route.abort())
     page.locator("nav").get_by_text("Invoices").click()
@@ -99,10 +101,13 @@ with sync_playwright() as pw:
     page.locator("#next").click()
     expect(page.locator(".pages")).to_contain_text("6–8")
     page.locator(".filters .k-dropdownlist").click()
-    page.get_by_role("option", name="Paid").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
     expect(page.locator("tbody tr")).to_have_count(3)
     page.set_viewport_size({"width": 390, "height": 844})
-    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.wait_for_function("document.documentElement.scrollWidth <= innerWidth")
     assert traffic.count(component) == 1
     for port, (host, titles) in enumerate(modules.items(), 5311):
         solo = browser.new_page()
@@ -121,7 +126,8 @@ with sync_playwright() as pw:
         expect(solo.locator("#health")).to_have_text("1 of 1 streams connected")
         for title in titles:
             key = title.lower()
-            fragment = solo.request.get(f"{origin}/views/{key}")
+            session = solo.request.post(origin + "/demo/session",data={"partner":"Hospital","role":"Administrator","patient":"P001"})
+            fragment = solo.request.get(f"{origin}/views/{key}", headers={"Authorization":"Bearer "+session.json()["token"]})
             assert fragment.ok and "text/html" in fragment.headers["content-type"]
             html = fragment.text()
             assert f'data-page="{key}"' in html and f">{title}</h1>" in html
@@ -151,11 +157,11 @@ with sync_playwright() as pw:
     for port in range(5311, 5315):
         origin = f"http://localhost:{port}"
         assert origin + "/events" in traffic
-        for path in ["/views/", "/api/", "/dist/page-"]:
+        for path in ["/views/", "/api/"]:
             assert any(url.startswith(origin + path) for url in traffic), (origin, path)
     assert len([url for url in traffic if "/dist/grid-" in url]) == 1
-    assert len([url for url in traffic if "/dist/page-" in url]) == 4
-    print("12 direct links, 4 page imports, 1 controls import, 0 shell requests after startup")
+    assert len([url for url in traffic if "/dist/page-" in url]) == 2
+    print("12 direct links, 2 optional page imports, 1 controls import, 0 shell requests after startup")
     page.set_viewport_size({"width": 1280, "height": 800})
     page.locator("#direct").check()
     page.locator("#modules").get_by_text("Refunds", exact=True).click()

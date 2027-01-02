@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc && node build.mjs && dotnet build -m:1 -p:UseSharedCompilation=false",
+    "build": "tsc && tsc -p Client/worker && node build.mjs && dotnet build -m:1 -p:UseSharedCompilation=false",
     "start": "npm run build && node start.mjs",
     "start:platform": "node build.mjs Platform && dotnet run --project Platform",
     "start:coreapp": "node build.mjs CoreApp && dotnet run --project CoreApp",

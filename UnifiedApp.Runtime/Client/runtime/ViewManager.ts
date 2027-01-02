@@ -4,7 +4,7 @@ import frame from "../layout/page.html";
 export class ViewManager {
     async load(service: Service, path: string, signal: AbortSignal) {
         if (path !== "/views/" + service.key) throw Error("Unexpected view path");
-        const response = await fetch(service.origin + path, {signal});
+        const response = await service.app.request(service.origin + path, {signal});
         if (!response.ok) throw Error("MVC view unavailable");
         const template = document.createElement("template");
         template.innerHTML = await response.text();
@@ -17,6 +17,7 @@ export class ViewManager {
         if (legacy?.dataset.page === service.key) return {fragment, root: legacy};
         const heading = fragment.querySelector<HTMLElement>("h1[data-page]");
         if (!heading || heading.dataset.page !== service.key) throw Error("Unexpected MVC view");
+        if (service.razorOnly) return {fragment,root:heading};
         const layout = document.createElement("template");
         layout.innerHTML = frame;
         const root = layout.content.querySelector<HTMLElement>("[data-grid]")!;

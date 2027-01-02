@@ -12,7 +12,7 @@ app.UseWhen(ctx => ctx.Request.Path.StartsWithSegments("/dist"), branch => branc
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx => ctx.Context.Response.Headers.CacheControl =
-        ctx.File.Name.EndsWith(".json") ? "no-cache" : "public,max-age=31536000,immutable"
+        ctx.File.Name.EndsWith(".json") || ctx.File.Name == "harbor-sw.js" ? "no-cache" : "public,max-age=31536000,immutable"
 });
 app.MapControllers();
 app.Run();

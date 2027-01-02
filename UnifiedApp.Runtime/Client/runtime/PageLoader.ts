@@ -1,6 +1,8 @@
+import { displayFlags } from "./DisplayCache";
 import { CrudTemplate } from "./CrudTemplate";
 import type { Service } from "../data";
-import type { Page } from "../contracts";
+import type { Page, PageContext } from "../contracts";
+import { profile } from "../profile";
 import { ResourceManager } from "./ResourceManager";
 import { ViewManager } from "./ViewManager";
 
@@ -11,33 +13,44 @@ export class PageLoader {
 
     async load(service: Service, signal: AbortSignal): Promise<Page> {
         const {origin, key} = service;
-        const manifest = await fetch(origin + "/dist/manifest.json", {signal, cache: "no-cache"});
-        if (!manifest.ok) throw Error("Manifest unavailable");
-        const release = await manifest.json();
-        if (!["3", "4", "5"].includes(release.contract)) throw Error("Unsupported contract");
-        const [view, module, { Grid }, attach] = await Promise.all([
-            this.views.load(service, release.views?.[key], signal),
-            this.resources.loadPage(origin, release.module),
-            this.resources.loadControls(origin, release.controls),
-            this.table.ready()
+        if (service.razorOnly) {
+            const {fragment} = await this.views.load(service,"/views/" + key,signal);
+            return { mount: () => this.outlet.replaceChildren(fragment), dispose() {} };
+        }
+        const [manifest, response, view] = await Promise.all([
+            fetch(origin + "/dist/manifest.json", {signal, cache:"no-cache"}),
+            service.app.request(service.endpoint + "/context",{signal}),
+            this.views.load(service, "/views/" + key, signal)
         ]);
-        // Imports cannot be cancelled. Only the current navigation may mount.
+        if (!manifest.ok || !response.ok) throw Error("Page unavailable");
+        const release = await manifest.json();
+        const context: PageContext = await response.json();
+        if (release.contract !== "6" || context.page.key !== key) throw Error("Unsupported contract");
+        const path = release.modules[key];
+        const [module, {Grid}, attach, flags] = await Promise.all([
+            path ? this.resources.loadPage(origin,path) : undefined,
+            this.resources.loadControls(origin, release.controls),
+            this.table.ready(),
+            displayFlags(service,context.displayKey,signal)
+        ]);
         signal.throwIfAborted();
-        const instance = module.createPage({
-            createGrid: options => {
-                attach(view.root, options);
-                const add = view.root.querySelector("#new");
-                if (add && !add.textContent) add.textContent = "+ Add " + options.single;
-                return new Grid(view.root, service, options);
-            }
-        }, key);
+        view.root.classList.toggle("compact",flags.compact);
+        view.root.classList.toggle("striped",flags.striped);
+        view.root.dataset.displaySource = flags.source;
+        attach(view.root,context.page);
+        const add = view.root.querySelector("#new")!;
+        if (context.access.create) add.textContent = "+ Add " + context.page.single;
+        else add.remove();
+        const grid = new Grid(view.root, service, context);
+        const extension = module?.createPage(view.root,context,profile.patient);
         const outlet = this.outlet;
         return {
             mount() {
                 outlet.replaceChildren(view.fragment);
-                instance.mount();
+                grid.mount();
+                extension?.mount();
             },
-            dispose() { instance.dispose(); }
+            dispose() { extension?.dispose(); grid.dispose(); }
         };
     }
 }

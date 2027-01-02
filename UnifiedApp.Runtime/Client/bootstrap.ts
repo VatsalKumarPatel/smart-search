@@ -82,3 +82,9 @@ new ShellLoader().run().catch(error => {
     console.error(error);
     document.body.textContent = "Unable to load the workspace. Reload to retry.";
 });
+
+// Registration is independent of startup. A worker is never needed to render.
+if (window.isSecureContext && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("/harbor-sw.js",{updateViaCache:"none"})
+        .catch(() => console.info("Using HTTP cache and document memory"));
+}

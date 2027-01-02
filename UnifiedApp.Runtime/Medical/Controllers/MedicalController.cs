@@ -3,15 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace Medical.Controllers;
 
 [Route("views")]
-[ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client)]
-public sealed class MedicalController(IReadOnlyDictionary<string, PageDefinition> pages) : Controller
+public sealed class MedicalController : WorkspaceController
 {
-    [HttpGet("records")]
-    public IActionResult Records() => PartialView(pages["records"]);
+    [WorkspacePage("record", "Record reference", "Document type", "In review", "Filed", "Draft", Primary = true)]
+    public IActionResult Records() => Render();
 
-    [HttpGet("prescriptions")]
-    public IActionResult Prescriptions() => PartialView(pages["prescriptions"]);
+    [WorkspacePage("prescription", "Prescription reference", "Pharmacy", "Draft", "Issued", "Archived")]
+    public IActionResult Prescriptions() => Render();
 
-    [HttpGet("tests")]
-    public IActionResult Tests() => PartialView(pages["tests"]);
+    [WorkspacePage("test", "Test reference", "Laboratory", "Ordered", "In progress", "Reported")]
+    public IActionResult Tests() => Render();
 }

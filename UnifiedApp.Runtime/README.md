@@ -2,11 +2,15 @@
 
 Can we update a shared grid, header or navigation once and still ship Billing independently? This working .NET 8 MVC example puts the shared UI in its own deployable host. Compare it with [UnifiedApp.Direct](../UnifiedApp.Direct), where CoreWeb hosts the layout and the apps reference Shared.Ui.
 
-**Local demonstration only.** Use synthetic data. Each host has a separate in-memory store that resets on restart. There is no login, tenant boundary or durable database. Keep the listeners on localhost.
+**Synthetic data only.** Each host resets on restart. Anyone can choose an Administrator persona in this local sandbox. There is no real login or durable database. Keep it on localhost and never use patient data.
+
+[Partner configuration, permissions and field dictionary](EHR-GUIDE.md) covers the demo scenarios, implementation diagrams, adding a page, the 1,000-action fixture and production gaps.
 
 **One Platform release updates all five online experiences.** After the one-time migration, publish compatible changes to the header, navigation, sidebar, layout, theme, CRUD template, shared JavaScript or Kendo controls on Platform alone. Refresh the browser to pick up the release. A standalone app can also start with Platform stopped, using a generated snapshot of its last local build.
 
 [See the startup and release diagrams](ARCHITECTURE.md#how-the-shared-shell-starts) and [run the release rehearsal](#prove-a-platform-only-change).
+
+[Browser architecture and worker diagrams](BROWSER-CACHE.md) explain cross-tab display preferences and the cache for hashed JS and CSS. Try Compact rows and Striped rows under Page settings. Permissions and patient data stay out of the service worker.
 
 ## Run the solution
 
@@ -19,30 +23,37 @@ npm start
 
 Wait for all five listening messages. Open [http://localhost:5310](http://localhost:5310) using the exact hostname. Ctrl+C stops the hosts. No reverse proxy, hosts-file entries, external CDN, Kendo subscription or database setup are required.
 
+## Try the EHR scenario
+
+1. Open **Medical → Records** as Hospital / Administrator. Add a record with an insurance reference. Switch to Clinic and observe the Membership ID and Review date fields. Switch back to Hospital.
+2. Open **Page settings**, select **Medical / Records**, and change the label for text1. Turn on Required, remove Create from Nurse, then save. The change applies only to Hospital on Medical. A second clean tab reloads through SSE.
+3. Choose Nurse and revisit Records. Check that Add has disappeared. Switch to Receptionist and verify that the detail column and Prescriptions link are absent. Changing profiles resets the document to Overview.
+4. Use **Clinical → Handoff** to demonstrate an independent Razor screen. It consumes the same policy resolver and layout.
+
 ## Standalone or unified
 
 For a single app, run one of the commands below after `npm ci`. Each command builds its local UI and starts one MVC server. The four business hosts work with Platform stopped. To launch the full demo use `npm start` instead, or run the five commands in separate terminals. Use one launcher per port.
 
 | Host | Start separately | Address | Pages |
 | --- | --- | --- | --- |
-| Platform | `npm run start:platform` | [5310](http://localhost:5310) | Combined overview, all twelve pages and Runtime |
+| Platform | `npm run start:platform` | [5310](http://localhost:5310) | Combined overview, 12 CRUD pages, Handoff, settings and Runtime |
 | CoreApp | `npm run start:coreapp` | [5311](http://localhost:5311) | Team, Departments, Locations |
 | Billing | `npm run start:billing` | [5312](http://localhost:5312) | Invoices, Payments, Refunds |
 | Medical | `npm run start:medical` | [5313](http://localhost:5313) | Records, Prescriptions, Tests |
-| Clinical | `npm run start:clinical` | [5314](http://localhost:5314) | Visits, Referrals, Tasks |
+| Clinical | `npm run start:clinical` | [5314](http://localhost:5314) | Visits, Referrals, Tasks, Handoff |
 
 Standalone mode has its own overview, navigation and one SSE connection. The combined overview focuses on Team, Invoices, Records and Visits. The remaining eight collections load on navigation. Platform can start with a subset of services online, but needs the appropriate host for each remote page. Run all five for the complete dashboard. Launch profiles set the port for each project. For Visual Studio, run `npm run build` once before starting individual projects in `UnifiedApp.Runtime.sln`. Rebuild TypeScript after changes.
 
 **Cross-check shared state.** Open [standalone Payments](http://localhost:5312/work/billing/payments) next to [unified Payments](http://localhost:5310/work/billing/payments). Create a payment on one side. Its status and amount appear on the other via the same Billing API and SSE cursor. Try editing from the other window. Payments, refunds and invoices are independent demonstration lists. Only invoices determine the dashboard balance.
 
-The four business projects each serve a standalone Razor entry point plus three controller-rendered Razor partial views, a page module generated from the shared TypeScript factory, MVC APIs and one SSE endpoint. Separate localhost ports simulate distinct origins. Production domain configuration and authentication remain outside this example.
+All four applications share one header, navbar, activity sidebar, settings editor, layout and Kendo runtime. Each has three CRUD actions. Clinical also has [Handoff](http://localhost:5314/work/clinical/handoff), a Razor checklist without a grid or page script. Each app returns its own permitted menu, MVC views, APIs and SSE stream. Separate localhost ports simulate distinct origins.
 
 ## Verify direct links and JavaScript loading
 
 1. Open the [combined dashboard](http://localhost:5310), then hover over Payments or copy its link. The link points to [Billing on 5312](http://localhost:5312/work/billing/payments). The same rule applies to dashboard cards, recent items, the sidebar and Runtime.
-2. A normal click keeps SPA mode active. The address bar stays on the shell origin because the document and its header stay mounted. The history entry changes locally. In DevTools Network inspect the actual requests to 5312 for the manifest, controller HTML, page module, API and event stream. Try blocking requests to 5310 **after** the dashboard loads.
+2. A normal click keeps SPA mode active. The address bar stays on the shell origin because the document and its header stay mounted. The history entry changes locally. In DevTools Network inspect the actual requests to 5312 for the manifest, controller HTML, page context, API and event stream. Try blocking requests to 5310 **after** the dashboard loads.
 3. Select **Open apps directly** in the header to let a business link navigate to its own port. This loads a new document and its standalone navigation. Browser Back returns to the platform. Ctrl/Cmd-click or Open in new tab also follows the real URL. Leave the checkbox clear to reuse the current document.
-4. Open all four apps in SPA mode and select **Runtime**. The script list shows four remote page modules plus a single shared controls bundle. Visiting a second page in the same app reuses its module and creates a fresh page instance.
+4. Visit Records and Tasks, then select **Runtime**. You should see two optional script URLs and a shared controls bundle. Billing uses only the shared behavior. The build discovers optional scripts by action name.
 
 | TypeScript class | Responsibility |
 | --- | --- |
@@ -58,7 +69,7 @@ The four business projects each serve a standalone Razor entry point plus three 
 
 [How one Razor partial powers 12 CRUD pages](CRUD-WALKTHROUGH.md) traces an invoice from its controller through `_CrudTable`, TypeScript initialization, a two-tab edit and widget disposal.
 
-Both modes fetch the same HTML from the business controller. For example, loading [unified Refunds](http://localhost:5310/work/billing/refunds) or [standalone Refunds](http://localhost:5312/work/billing/refunds) requests [Billing's Razor fragment](http://localhost:5312/views/refunds). Inspect that last URL directly to see server-rendered HTML without the shell. Open the full page to interact with Kendo and CRUD.
+Both modes fetch the same HTML from the business controller. For example, loading [unified Refunds](http://localhost:5310/work/billing/refunds) or [standalone Refunds](http://localhost:5312/work/billing/refunds) requests [Billing's Razor fragment](http://localhost:5312/views/refunds). Inspect the fragment response in DevTools. A bare URL has no session token and receives HTTP 401. Open the full page to interact with Kendo and CRUD.
 
 | Project | Controller | Razor views | HTML routes |
 | --- | --- | --- | --- |
@@ -66,7 +77,7 @@ Both modes fetch the same HTML from the business controller. For example, loadin
 | CoreApp | [CoreAppController](CoreApp/Controllers/CoreAppController.cs) | [Team, Departments, Locations](CoreApp/Views/CoreApp) | `/views/team`, `/views/departments`, `/views/locations` |
 | Billing | [BillingController](Billing/Controllers/BillingController.cs) | [Invoices, Payments, Refunds](Billing/Views/Billing) | `/views/invoices`, `/views/payments`, `/views/refunds` |
 | Medical | [MedicalController](Medical/Controllers/MedicalController.cs) | [Records, Prescriptions, Tests](Medical/Views/Medical) | `/views/records`, `/views/prescriptions`, `/views/tests` |
-| Clinical | [ClinicalController](Clinical/Controllers/ClinicalController.cs) | [Visits, Referrals, Tasks](Clinical/Views/Clinical) | `/views/visits`, `/views/referrals`, `/views/tasks` |
+| Clinical | [ClinicalController](Clinical/Controllers/ClinicalController.cs) | [Visits, Referrals, Tasks, Handoff](Clinical/Views/Clinical) | `/views/visits`, `/views/referrals`, `/views/tasks`, `/views/handoff` |
 
 Each MVC action passes a typed [PageDefinition](Services/PageDefinition.cs) to its own view. The view supplies the business heading and caption. [ViewManager](Client/runtime/ViewManager.ts) inserts them into the common [page frame](Client/layout/page.html). [Platform's controller](Platform/Controllers/ComponentsController.cs) serves [the table](http://localhost:5310/ui/v1/crud-table) separately. The shell binds labels and statuses before initializing Kendo. No application server forwards business requests.
 
@@ -101,7 +112,9 @@ python smoke.py
 
 Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. Standalone documents allow the Platform manifest, common script, stylesheet and template. Business traffic stays local.
 
-For an automated release rehearsal, stop all demo servers after building, then run `python verify-platform-release.py`. This test launches the four business processes once, replaces only Platform with a temporary build containing a visible marker, and checks the marker in both modes. It also tests Billing with no Platform process. The temporary copy leaves the source views untouched.
+For an automated release rehearsal, stop all demo servers after building, then run `python verify-platform-release.py`. This test launches the four business processes once, replaces only Platform with a temporary build containing a visible marker, and checks the marker in both modes. It also tests all four business apps with no Platform process. The temporary copy leaves the source views untouched.
+
+Run `python verify-cache.py` against a fresh demo to check display-cache hits and invalidation. For the policy suite, restart the five hosts and run `python verify-ehr.py`. The suite changes in-memory settings. Run `python verify-scale.py` after building to generate a temporary CoreApp on 5391. See [test boundaries](EHR-GUIDE.md#verification).
 
 ## Implementation map
 
@@ -109,7 +122,7 @@ For an automated release rehearsal, stop all demo servers after building, then r
 - [Shell](Client/shell.ts) resolves routes, imports remote pages and renders the dashboard.
 - [Data and streams](Client/data.ts) manages service snapshots and direct SSE.
 - [Shared grid](Client/grid.ts) owns the reusable CRUD interface. [Contracts](Client/contracts.ts) are type-only imports.
-- [One page factory](Client/page.ts) generates a distinct module for each host using its own page definitions. [Demo backend](Services/Workspace.cs) is linked as source into four hosts to avoid duplicating CRUD scaffolding. The hosts share no runtime data.
+- [Action discovery](Services/PageDefinition.cs), [policy resolver](Services/Policy.cs) and [shared MVC backend](Services/Workspace.cs) are compiled into each business host. [Settings](Client/settings.ts) and [profile selection](Client/profile.ts) ship in the Platform shell.
 - [Build](build.mjs) emits fingerprinted files into each host's own wwwroot. Generated assets are excluded from Git. Build assets **before** publishing a host, for example `node build.mjs Billing` followed by `dotnet publish Billing -c Release`.
 
 ## Kendo UI Core and TypeScript
@@ -118,6 +131,6 @@ For an automated release rehearsal, stop all demo servers after building, then r
 
 The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. When the fingerprint differs, the manager fetches the new controls from the origin of the selected shell module, including in standalone mode. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
 
-Each project's `pages.json` supplies field labels, status options and monetary validation shared between frontend and server. The four servers use the same [MVC scaffolding](Services/Workspace.cs), with a separate store and concurrency revisions per collection. For example, Billing exposes `/api/invoices`, `/api/payments` and `/api/refunds`. The old single-list `/api/items` route has been replaced.
+[BillingController](Billing/Controllers/BillingController.cs) demonstrates defaults declared once on MVC actions. Partner-specific labels, permissions, validators and display rules arrive through the authorized page context. The four hosts share the same implementation with separate stores and revisions.
 
 Use [Kendo UI Core](https://github.com/telerik/kendo-ui-core) with the pinned npm dependencies. No CDN calls, license key or proprietary JS files are needed. Generated assets stay out of Git.

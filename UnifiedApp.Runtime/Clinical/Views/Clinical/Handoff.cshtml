@@ -1,0 +1,16 @@
+@model PageDefinition
+@{
+    var page = Context.Context();
+}
+<small>Clinical / Patient @Context.Identity().Patient</small>
+<h1 data-page="@Model.Key">@Model.Title</h1>
+<section class="panel">
+    <h2>Handoff checklist</h2>
+    <p>Review the configured fields for @Context.Identity().Partner before transferring care.</p>
+    <ul>
+        @foreach (var field in page.Fields)
+        {
+            <li>@field.Label · @(field.Required ? "Required" : "Optional")</li>
+        }
+    </ul>
+</section>

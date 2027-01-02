@@ -73,3 +73,17 @@ dialog{overflow:visible}
 header .direct{display:flex;width:auto;align-items:center;gap:7px;margin:0;font-size:13px;cursor:pointer}
 header .direct input{margin:0;width:16px;height:16px;accent-color:#007568}
 .sources code{display:block;overflow-wrap:anywhere;font-size:13px;padding:5px 0;color:var(--accent)}
+#profile,.rules{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 2vw;background:#e4f3f0;color:#17463f;font-size:13px}
+#profile label,.rules label{width:auto;display:flex;align-items:center;gap:8px;margin:0;text-transform:capitalize;flex-wrap:wrap;max-width:100%}
+#profile select,.rules input,.rules select{margin:0;width:auto;padding:5px 9px;color:#17283e;min-width:0}
+.rules{background:white;border-top:1px solid var(--line);padding:14px 0}
+.rules strong{min-width:120px}
+.rules input[type=number]{width:70px}
+.rules input[type=text]{width:175px}
+#settings button{margin-bottom:32px}
+#settings form{max-width:none}
+dialog{max-height:90vh;overflow:auto}
+dialog .k-animation-container{position:fixed}
+#notice{background:#fff2ce;padding:14px}
+[data-grid].compact td,[data-grid].compact th{padding:6px 9px}
+[data-grid].striped tbody tr:nth-child(even){background:#f3f6fa}

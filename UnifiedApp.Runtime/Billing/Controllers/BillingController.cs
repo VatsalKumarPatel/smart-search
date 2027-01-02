@@ -3,15 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace Billing.Controllers;
 
 [Route("views")]
-[ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client)]
-public sealed class BillingController(IReadOnlyDictionary<string, PageDefinition> pages) : Controller
+public sealed class BillingController : WorkspaceController
 {
-    [HttpGet("invoices")]
-    public IActionResult Invoices() => PartialView(pages["invoices"]);
+    [WorkspacePage("invoice", "Invoice number", "Amount (\u20b9)", "Pending", "Paid", "Overdue", Primary = true, Money = true)]
+    public IActionResult Invoices() => Render();
 
-    [HttpGet("payments")]
-    public IActionResult Payments() => PartialView(pages["payments"]);
+    [WorkspacePage("payment", "Payment reference", "Amount (\u20b9)", "Received", "Processing", "Failed", Money = true)]
+    public IActionResult Payments() => Render();
 
-    [HttpGet("refunds")]
-    public IActionResult Refunds() => PartialView(pages["refunds"]);
+    [WorkspacePage("refund", "Refund reference", "Amount (\u20b9)", "Requested", "Approved", "Sent", Money = true)]
+    public IActionResult Refunds() => Render();
 }

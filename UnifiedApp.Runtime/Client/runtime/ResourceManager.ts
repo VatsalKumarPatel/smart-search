@@ -1,7 +1,7 @@
-import type { Page, Platform } from "../contracts";
+import type { Page, PageContext } from "../contracts";
 
 interface PageModule {
-    createPage(platform: Platform, key: string): Page;
+    createPage(root: HTMLElement, context: PageContext, patient: string): Page;
 }
 type GridModule = typeof import("../grid");
 

@@ -3,15 +3,17 @@ using Microsoft.AspNetCore.Mvc;
 namespace Clinical.Controllers;
 
 [Route("views")]
-[ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client)]
-public sealed class ClinicalController(IReadOnlyDictionary<string, PageDefinition> pages) : Controller
+public sealed class ClinicalController : WorkspaceController
 {
-    [HttpGet("visits")]
-    public IActionResult Visits() => PartialView(pages["visits"]);
+    [WorkspacePage("visit", "Visit reference", "Department", "Scheduled", "Completed", "Cancelled", Primary = true)]
+    public IActionResult Visits() => Render();
 
-    [HttpGet("referrals")]
-    public IActionResult Referrals() => PartialView(pages["referrals"]);
+    [WorkspacePage("referral", "Referral reference", "Specialty", "Sent", "Accepted", "Closed")]
+    public IActionResult Referrals() => Render();
 
-    [HttpGet("tasks")]
-    public IActionResult Tasks() => PartialView(pages["tasks"]);
+    [WorkspacePage("handoff", "Reference", "Detail", "Ready", RazorOnly = true)]
+    public IActionResult Handoff() => Render();
+
+    [WorkspacePage("task", "Task", "Owner", "Open", "In progress", "Done")]
+    public IActionResult Tasks() => Render();
 }

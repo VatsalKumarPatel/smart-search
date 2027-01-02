@@ -1,6 +1,6 @@
 # How one Razor partial powers 12 CRUD pages
 
-**Each page has its own MVC action and Razor view. All twelve use the same two-field form and table design.** The page definition changes the labels, status options and input type. The selected service determines which records the user sees and edits. The shared TypeScript Grid connects those two things.
+**Each CRUD page has its own action and typed Razor view.** The shared grid binds the permitted reference, detail, status and dictionary fields. The [EHR guide](EHR-GUIDE.md) explains permissions and the separate Razor-only Handoff screen.
 
 For a quick demonstration, open [Invoices](http://localhost:5310/work/billing), then [Payments](http://localhost:5310/work/billing/payments). Notice that the amount field stays numeric while the reference label, statuses and records change. Then open [Team](http://localhost:5310/work/coreapp). The second field is now a text role. See [setup instructions](README.md#run-the-solution) to start the hosts.
 
@@ -41,18 +41,18 @@ The full document and the business fragment are different responses. On a refres
 | --- | --- |
 | [Unified Invoices](http://localhost:5310/work/billing) | The platform document hosts the Billing page. |
 | [Standalone Invoices](http://localhost:5312/work/billing) | Billing serves both the document and its business resources. |
-| [Billing manifest](http://localhost:5312/dist/manifest.json) | The page module URL, controls fingerprint and view routes for all three Billing pages. |
-| [Invoice HTML](http://localhost:5312/views/invoices) | The heading, Add action and an empty slot for the table. |
+| [Billing manifest](http://localhost:5312/dist/manifest.json) | Controls fingerprint and optional script map. Billing needs no custom script. |
+| [Invoice HTML](http://localhost:5312/views/invoices) | Caption and heading. Inspect in Network with a session. |
 | [Platform table](http://localhost:5310/ui/v1/crud-table) | Filters, table structure, pager and inert form template without business data. |
 | [Invoice data](http://localhost:5312/api/invoices) | A cursor and rows are returned as JSON. |
 
 ### The server selects and renders the view
 
-At startup, [DemoHost](Services/Workspace.cs) reads [Billing/pages.json](Billing/pages.json) into [PageDefinition](Services/PageDefinition.cs) objects keyed by collection. [Billing/Program.cs](Billing/Program.cs) provides the seed rows. The action in [BillingController](Billing/Controllers/BillingController.cs) selects the invoice definition.
+[DemoHost](Services/Workspace.cs) discovers [WorkspacePage attributes](Services/PageDefinition.cs) on [BillingController](Billing/Controllers/BillingController.cs). [Billing/Program.cs](Billing/Program.cs) supplies optional seeds. The request filter resolves the session and checks page access before the action runs.
 
 ```csharp
-[HttpGet("invoices")]
-public IActionResult Invoices() => PartialView(pages["invoices"]);
+[WorkspacePage("invoice", "Invoice number", "Amount (₹)", "Pending", "Paid", "Overdue", Primary = true, Money = true)]
+public IActionResult Invoices() => Render();
 ```
 
 The controller route adds `/views`. MVC uses the action name to find [Views/Billing/Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). The view returns a caption and a heading.
@@ -80,12 +80,12 @@ sequenceDiagram
     S->>S: Dispose previous page and update history
     S->>L: Load Billing with key invoices
     L->>B: GET /dist/manifest.json
-    B-->>L: Contract 5 and resource paths
+    B-->>L: Contract 6 and optional assets
     par Razor markup
         L->>B: GET /views/invoices
         B-->>L: Caption and heading
-    and App module
-        L->>B: Import Billing module on cache miss
+    and Policy
+        L->>B: GET /api/invoices/context
     and Controls
         L->>B: Import matching controls on first use
     end
@@ -101,13 +101,13 @@ This diagram assumes matching builds and Billing as the first business page. The
 | --- | --- |
 | [NavigationManager](Client/runtime/NavigationManager.ts) | Matches the real Billing link. Normal clicks update local history. Direct mode or opening a new tab follows the business port. |
 | [LifecycleManager](Client/runtime/LifecycleManager.ts) | Aborts the previous navigation, disposes the current page and mounts only the current result. |
-| [PageLoader](Client/runtime/PageLoader.ts) | Resolves the manifest, waits for the template alongside the three resource operations and injects a grid factory bound to the selected root and service. |
+| [PageLoader](Client/runtime/PageLoader.ts) | Checks contract 6, binds the view to effective settings and mounts the shared grid plus any optional extension. |
 | [ViewManager](Client/runtime/ViewManager.ts) | Checks the expected path, parses HTML off-screen and checks the page key and absence of script tags. Use only trusted hosts. |
 | [ResourceManager](Client/runtime/ResourceManager.ts) | Shares pending and completed imports by URL. The first matching remote supplies the controls. A fingerprint mismatch uses the shell's pinned copy. |
 | [CrudTemplate](Client/runtime/CrudTemplate.ts) | Shares one request and supplies a fresh, bound clone to each page. |
-| [Shared page factory](Client/page.ts) | Selects the matching options from the bundled JSON and calls `platform.createGrid(options)`. |
+| [Page context](Services/Policy.cs) | Supplies effective field definitions, permissions, page size and configuration version. |
 
-The MVC server and TypeScript bundle consume the same JSON at different times. Deploy configuration and generated assets together. An outdated bundle can otherwise initialize widgets using options different from those rendered by Razor.
+The settings editor updates policy at runtime. A stale write conflicts if either its row revision or policy version has changed.
 
 ## 3. The contract between Razor and TypeScript
 
@@ -115,7 +115,7 @@ The MVC server and TypeScript bundle consume the same JSON at different times. D
 | --- | --- | --- |
 | `[data-grid]`, `data-page`, `#new` | Shared frame and business heading | ViewManager copies the page key to the root. Grid handles Add and Controls enhances the button. |
 | Search and status filter | Shared partial | Search uses a native input. Kendo DropDownList raises the filter change callback. Both reset the page index. |
-| `#sort`, `tbody`, `.pages` | Shared partial | Grid sorts the filtered list, takes five rows, renders escaped cell values and updates Previous and Next. |
+| `#sort`, `tbody`, `.pages` | Shared partial | Grid sorts the filtered list, takes the configured page size, renders escaped cell values and updates Previous and Next. |
 | `[data-wait]`, `#retry` | Shared partial | A failed or pending snapshot can be fetched again without reloading the shell. |
 | `template[data-editor]` | Shared partial | The inert form is cloned when Add, Edit or Delete is clicked. |
 | `dialog` | Shell view | Hosts the cloned form. A separate Controls instance owns its widgets. |
@@ -147,11 +147,11 @@ Open [unified Payments](http://localhost:5310/work/billing/payments) and [standa
 
 | Operation | Request to Billing | Result |
 | --- | --- | --- |
-| Create | `POST /api/payments` with name, detail and status | 201 with the created row |
+| Create | `POST /api/payments` with name, detail, status, fields and version | 201 with the created row |
 | Read | `GET /api/payments` | 200 with rows and cursor. Filtering uses this snapshot. |
 | Read one | `GET /api/payments/{id}` | 200 or 404. The edit dialog normally uses the existing row. |
-| Update | `PUT /api/payments/{id}` with fields and the original revision | 200 on success, 409 on a stale revision |
-| Delete | `DELETE /api/payments/{id}?revision={revision}` | 204 on success, 409 on a stale revision |
+| Update | `PUT /api/payments/{id}` with fields, version and original revision | 200 on success, 409 on a stale revision |
+| Delete | `DELETE /api/payments/{id}?revision={revision}&version={version}` | 204 on success, 409 on a stale revision |
 
 ```mermaid
 sequenceDiagram
@@ -178,7 +178,7 @@ sequenceDiagram
 
 **Two different checks protect the flow.** A row revision detects a stale edit or deletion. A collection cursor combines a process epoch and revision to tell clients when to refresh. Editing another row advances the collection cursor without invalidating the original row's revision.
 
-The [Application and Service classes](Client/data.ts) keep one EventSource per business host per document. Billing sends a map of three collection cursors. The server checks for changes once per second. The event carries no payment rows. An active subscriber fetches a new snapshot when the cursor differs. The writer also refreshes immediately, so event timing can affect the order of requests.
+The [Application and Service classes](Client/data.ts) keep one bearer-authenticated fetch stream per host in a document. Billing sends permitted cursors and versions. A changed cursor refreshes subscribed rows. Policy changes invalidate the document, with a guard for dirty editors.
 
 Try editing the same payment in both tabs before saving either. Save tab A, then submit the older form in tab B. The table can refresh behind the open form while the form retains its original revision. Close and reopen the rejected edit to see the new values. A deleted row returns 404. Invalid data returns 400.
 
@@ -202,7 +202,7 @@ The shared module contains reusable code. The instance contains page-specific st
 | Resource | Lifetime or cache rule |
 | --- | --- |
 | Platform table | One credential-free, no-store request per document. The prototype stays in memory until reload. |
-| Business Razor fragment | Private browser cache for 60 seconds in this demo. Keep personalized data out of this cached response. |
+| Business Razor fragment | Authorized and served with no-store. |
 | Business manifest | Revalidated on page entry. |
 | Fingerprinted scripts and CSS | Immutable HTTP assets. The current document also reuses its imported modules. |
 | Editor widgets | Destroyed on dialog close or page disposal. |
@@ -211,14 +211,14 @@ The shared module contains reusable code. The instance contains page-specific st
 
 ## 6. When should a feature stop using this partial?
 
-Use the current partial for a list with one name, one detail, one status and the same CRUD lifecycle. For example, changing the Team role label belongs in [CoreApp/pages.json](CoreApp/pages.json). A Billing-specific banner belongs in [Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). A common pagination change touches the shared partial and [Grid.draw](Client/grid.ts).
+Use the partial for standard lists. Change the Team role label in Page settings. Put Billing-specific markup in [Invoices.cshtml](Billing/Views/Billing/Invoices.cshtml). Shared pagination belongs to the partial and [Grid](Client/grid.ts).
 
-A real invoice with line items, taxes, discounts and totals needs its own Razor editor, typed request model, server validation and TypeScript page class. Keep navigation, resource loading and disposal. Extend the loader's current grid-specific root check and factory contract before introducing a non-grid page. The existing implementation also assumes a single active grid and one dialog. Multiple simultaneous grids would need unique IDs or scoped selectors and separate dialog ownership.
+Use [Handoff](Clinical/Views/Clinical/Handoff.cshtml) for a Razor-only pattern. A complex invoice workflow needs its own editor, scoped component selectors and validation. The demo supports one active grid and one dialog.
 
 ## 7. Five-minute verification during a presentation
 
-1. Compare the business fragment, Platform table and JSON links in section 2. Find the heading in the first response, the empty `tbody` and form in the second, and the actual rows in the third. Show the combined result in Elements.
-2. Open DevTools Network and navigate from Invoices to Payments. Filter by `5312`. Show the new MVC route and collection request. A warm cache may satisfy the HTML request locally.
-3. Visit Runtime. Point out that three Billing pages share one page module and the document uses one controls bundle. The number of page instances changes as you navigate.
+1. Compare the authenticated Network responses for the fragment, Platform table and JSON in section 2. Find the heading in the first response, the empty `tbody` and form in the second, and the actual rows in the third. Show the combined result in Elements.
+2. Open DevTools Network and navigate from Invoices to Payments. Filter by `5312`. Show the new MVC route and collection request. Business fragments require session headers and bypass browser caching.
+3. Visit Runtime. Billing pages share the common grid. Only Records and Tasks load optional scripts.
 4. Demonstrate the two-tab revision conflict from section 4. Explain why SSE delivers cursors and why the server still checks each write.
 5. Review [smoke.py](smoke.py) for the automated checks and [the architecture guide](ARCHITECTURE.md) for rollout, trust boundaries and profiling.

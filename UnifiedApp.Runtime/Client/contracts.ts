@@ -13,6 +13,31 @@ export interface Page {
     dispose(): void;
 }
 
-export interface Platform {
-    createGrid(options: GridOptions): Page;
+
+export interface Field {
+    code: string;
+    label: string;
+    kind: "text" | "select" | "date";
+    visible: boolean;
+    required: boolean;
+    order: number;
+    maxLength: number;
+    choices: string[];
+}
+
+export interface Access {
+    view: boolean;
+    create: boolean;
+    edit: boolean;
+    delete: boolean;
+    detail: "hidden" | "read" | "write";
+}
+
+export interface PageContext {
+    page: GridOptions;
+    fields: Field[];
+    version: number;
+    access: Access;
+    pageSize: number;
+    displayKey: string;
 }

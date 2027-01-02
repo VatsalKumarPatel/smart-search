@@ -8,5 +8,5 @@
     "resolveJsonModule": true,
     "types": ["jquery","kendo-ui-core"]
   },
-  "include": ["Client/*.ts"]
+  "include": ["Client/*.ts", "*/Scripts/*.ts"]
 }

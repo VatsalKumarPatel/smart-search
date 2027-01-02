@@ -3,15 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace CoreApp.Controllers;
 
 [Route("views")]
-[ResponseCache(Duration = 60, Location = ResponseCacheLocation.Client)]
-public sealed class CoreAppController(IReadOnlyDictionary<string, PageDefinition> pages) : Controller
+public sealed class CoreAppController : WorkspaceController
 {
-    [HttpGet("team")]
-    public IActionResult Team() => PartialView(pages["team"]);
+    [WorkspacePage("team member", "Full name", "Role", "On duty", "Off duty", "On leave", Primary = true)]
+    public IActionResult Team() => Render();
 
-    [HttpGet("departments")]
-    public IActionResult Departments() => PartialView(pages["departments"]);
+    [WorkspacePage("department", "Department", "Lead", "Open", "Limited", "Closed")]
+    public IActionResult Departments() => Render();
 
-    [HttpGet("locations")]
-    public IActionResult Locations() => PartialView(pages["locations"]);
+    [WorkspacePage("location", "Site name", "City", "Active", "Opening", "Inactive")]
+    public IActionResult Locations() => Render();
 }

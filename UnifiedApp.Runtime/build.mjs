@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
 import { build } from "esbuild";
-import { writeFile, readFile, mkdir } from "node:fs/promises";
+import { writeFile, readdir, mkdir } from "node:fs/promises";
 import { basename } from "node:path";
 
 const apps = ["Platform", "CoreApp", "Billing", "Medical", "Clinical"];
@@ -26,6 +26,7 @@ const bootstrap = await build({
     ...common, entryPoints: ["Client/bootstrap.ts"],
     define: {LOCAL_RELEASE: JSON.stringify(release), PLATFORM_ORIGIN: platform}
 });
+const worker = await build({...common, entryPoints:["Client/worker/worker.ts"],format:"iife"});
 const entry = "/dist/" + basename(bootstrap.outputFiles[0].path);
 
 // Compile common sources once. Local copies are cold-start insurance for each
@@ -34,17 +35,23 @@ for (const app of targets.length ? targets : apps) {
     if (!apps.includes(app)) throw Error("Unknown target");
     const outdir = app + "/wwwroot/dist";
     await mkdir(outdir, {recursive: true});
+    await writeFile(app + "/wwwroot/harbor-sw.js",worker.outputFiles[0].contents);
     const files = [...bootstrap.outputFiles, ...shell.outputFiles, ...grid.outputFiles];
     let manifest;
     if (app !== "Platform") {
-        const pages = JSON.parse(await readFile(app + "/pages.json", "utf8"));
-        const result = await build({...common, entryPoints: ["Client/page.ts"],
-            define: {PAGE_DEFINITIONS: JSON.stringify(pages)}});
-        files.push(...result.outputFiles);
-        manifest = {
-            contract: "5", controls, module: "/dist/" + basename(result.outputFiles[0].path),
-            views: Object.fromEntries(pages.map(({key}) => [key, "/views/" + key]))
-        };
+        const scripts = await readdir(app + "/Scripts").catch(error => {
+            if (error.code !== "ENOENT") throw error;
+            return [];
+        });
+        const modules = {};
+        for (const file of scripts.filter(f => /^[A-Za-z][A-Za-z0-9]*\.ts$/.test(f))) {
+            const key = basename(file, ".ts").toLowerCase();
+            const result = await build({...common, entryPoints:[app + "/Scripts/" + file],
+                entryNames:"page-[name]-[hash]"});
+            files.push(...result.outputFiles);
+            modules[key] = "/dist/" + basename(result.outputFiles[0].path);
+        }
+        manifest = { contract:"6", controls, modules };
     }
     for (const file of files) await writeFile(outdir + "/" + basename(file.path), file.contents);
     if (manifest) await writeFile(outdir + "/manifest.json", JSON.stringify(manifest));
