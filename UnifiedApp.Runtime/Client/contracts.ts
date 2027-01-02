@@ -40,4 +40,6 @@ export interface PageContext {
     access: Access;
     pageSize: number;
     displayKey: string;
+    compact: boolean;
+    striped: boolean;
 }

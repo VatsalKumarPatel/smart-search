@@ -1,40 +1,12 @@
 import fallback from "../../Platform/Views/Shared/_CrudTable.cshtml";
 import type { GridOptions } from "../contracts";
 
-declare const PLATFORM_ORIGIN: string;
-const endpoint = PLATFORM_ORIGIN + "/ui/v1/crud-table";
 
 // Keep one validated, unmodified prototype per document. A cancelled page
 // navigation must not cancel this shared request for the next page.
 export class CrudTemplate {
-    source = "Loading";
-    private readonly prototype = this.load();
-
-    private async load() {
-        if (document.body.dataset.shellSource === "Local fallback") {
-            this.source = "Local fallback";
-            return this.parse(fallback);
-        }
-        const timeout = new AbortController();
-        const timer = setTimeout(() => timeout.abort(), 2500);
-        try {
-            const response = await fetch(endpoint, {
-                credentials: "omit", cache: "no-store", redirect: "error", signal: timeout.signal
-            });
-            if (!response.ok || !response.headers.get("content-type")?.startsWith("text/html")) {
-                throw Error("Template endpoint unavailable");
-            }
-            const content = this.parse(await response.text());
-            this.source = "Platform";
-            return content;
-        } catch (error) {
-            console.warn("Using bundled CRUD template v1", error);
-            this.source = "Local fallback";
-            return this.parse(fallback);
-        } finally {
-            clearTimeout(timer);
-        }
-    }
+    readonly source = document.body.dataset.shellSource ?? "Local fallback";
+    private prototype?: DocumentFragment;
 
     private parse(html: string) {
         const template = document.createElement("template");
@@ -56,7 +28,8 @@ export class CrudTemplate {
     }
 
     async ready() {
-        const template = await this.prototype;
+        const template = this.prototype ??= this.parse(fallback);
+        document.body.dataset.crudSource = this.source;
         return (root: HTMLElement, options: GridOptions) => this.attach(template, root, options);
     }
 

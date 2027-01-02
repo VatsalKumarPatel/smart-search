@@ -1,7 +1,7 @@
 const scope = globalThis as unknown as ServiceWorkerGlobalScope;
 const assets = "harbor-public-v1";
 const hosts = new Set([5310,5311,5312,5313,5314].map(port => "http://localhost:" + port));
-const bundle = /^\/dist\/(?:bootstrap|shell|theme|grid|page-[A-Za-z0-9]+)-[A-Z0-9]{8}\.(?:js|css)$/;
+const bundle = /^\/dist\/(?:bootstrap|shell|theme|grid|widgets|editor|chunk|page-[A-Za-z0-9]+)-[A-Z0-9]{8}\.(?:js|css)$/;
 
 scope.addEventListener("activate", event => {
     event.waitUntil((async () => {

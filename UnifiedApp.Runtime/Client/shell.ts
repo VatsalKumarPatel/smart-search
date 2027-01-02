@@ -30,54 +30,46 @@ export function start() {
     const host = document.body.dataset.host;
     const unified = host === "Platform";
     chooseProfile();
+    performance.mark("shell-ready");
+    document.body.dataset.crudSource = document.body.dataset.shellSource;
     void initialize();
 
     async function initialize() {
         const apps = ["CoreApp","Billing","Medical","Clinical"]
             .map((name,i) => new Application(name,5311+i,sync))
             .filter(app => unified || app.name === host);
-        const results = await Promise.allSettled(apps.map(app => app.discover()));
-        const missing = apps.filter((_,i) => results[i].status === "rejected");
-        if (missing.length) {
-            const warning = document.createElement("div");
-            warning.id = "notice";
-            warning.textContent = "Unavailable · " + missing.map(a => a.name).join(", ") + " · ";
-            const retry = document.createElement("button");
-            retry.textContent = "Reconnect";
-            retry.onclick = () => location.reload();
-            warning.append(retry);
-            document.querySelector("#profile")!.after(warning);
-        }
+        const pending = new Map<Application, Promise<void>>();
+        const failed = new Set<Application>();
+        const services: import("./data").Service[] = [];
+        const warning = document.createElement("div");
+        warning.id = "notice";
+        warning.hidden = true;
+        document.querySelector("#profile")!.after(warning);
         const admin = profile.role === "Administrator";
         if (admin) document.querySelector("nav p")!.insertAdjacentHTML("beforebegin",
             '<a href="/work/settings">Page settings</a>');
-        const services = apps.flatMap(app => app.pages);
+
         document.querySelector("header span")!.textContent = unified ? "Unified workspace" : host + " · Standalone";
         const menu = document.querySelector("#modules")!;
-        const drawMenu = (term = "") => {
+        const search = document.createElement("input");
+        search.type = "search"; search.placeholder = "Find a page"; search.hidden = true;
+        search.oninput = () => drawMenu();
+        menu.before(search);
+        const drawMenu = () => {
+            const term = search.value.toLowerCase().trim();
+            search.hidden = !apps.some(app => app.pages.length > 25);
             menu.innerHTML = apps.map(app => {
                 const matches = app.pages.filter(p => p.label.toLowerCase().includes(term));
-                if (!matches.length) return "";
+                if (!matches.length) return pending.has(app) ? `<small>${app.name} · Loading…</small>` : "";
                 return `<small>${app.name}</small>` + matches.slice(0,25).map(page =>
                     `<a href="${esc(page.href)}">${esc(page.label)}</a>`).join("") +
                     (matches.length > 25 ? `<small>Search ${matches.length} pages</small>` : "");
             }).join("");
         };
-        if (apps.some(app => app.pages.length > 25)) {
-            const search = document.createElement("input");
-            search.type = "search";
-            search.placeholder = "Find a page";
-            search.oninput = () => drawMenu(search.value.toLowerCase().trim());
-            menu.before(search);
-        }
-        drawMenu();
         const resources = new ResourceManager();
         const loader = new PageLoader(main, resources, new ViewManager());
         const lifecycle = new LifecycleManager();
-        void loader.table.ready().then(() => {
-            document.body.dataset.crudSource = loader.table.source;
-            sync();
-        });
+
         if (unified) {
             const mode = document.createElement("label");
             mode.className = "direct";
@@ -99,7 +91,7 @@ export function start() {
 
         function dashboard() {
             const billing = services.find(s => s.key === "invoices" && !s.rows.some(r => r.detail == null));
-            const cards = services.filter(s => !s.razorOnly && (!unified ? services.indexOf(s) < 4 : s.primary));
+            const cards = apps.flatMap(a => a.pages).filter(s => !s.razorOnly && (!unified ? services.indexOf(s) < 4 : s.primary));
             const amount = billing?.rows.reduce((sum, row) =>
                 sum + (row.status === "Paid" ? 0 : Math.round(Number(row.detail) * 100)), 0) ?? 0;
             const recent = cards.flatMap(s => s.rows.map(row => ({s, row})))
@@ -108,7 +100,8 @@ export function start() {
               <div class="cards">${cards.map(s => `<a href="${s.href}" class="panel">
                 <strong>${s.label} ›</strong><b>${s.ready ? s.rows.length : "—"}</b>
                 <span>${s.online ? s.rows.filter(r => r.status === s.focus).length + " " + s.focus.toLowerCase() : "Reconnecting…"}</span>
-              </a>`).join("")}</div>
+              </a>`).join("")}${apps.filter(a => pending.has(a) || failed.has(a)).map(a =>
+                    `<section class="panel"><strong>${a.name}</strong><b>—</b><span>${failed.has(a) ? "Unavailable" : "Loading…"}</span></section>`).join("")}</div>
               <div class="columns">
                 <section class="panel">${billing ? `<h2>Invoice balance</h2>
                   <b>${billing.ready ? (amount / 100).toLocaleString("en-IN", {style:"currency",currency:"INR"}) : "—"}</b>
@@ -139,6 +132,10 @@ export function start() {
                 <p>Shell · ${document.body.dataset.shellSource}</p>
                 <p>Common JavaScript · <code class="sources">${esc(import.meta.url)}</code></p>
                 <p>CRUD template · ${loader.table.source}</p>
+                <h2>Performance diagnostics</h2>
+                <p>Last completed navigation: ${Math.round(performance.getEntriesByName("workspace-navigation").at(-1)?.duration ?? 0)} ms to mount (data may still be loading)</p>
+                <p>Shell ready: ${Math.round(performance.getEntriesByName("shell-ready").at(-1)?.startTime ?? 0)} ms</p>
+                <p>Session replies: ${apps.map(a => a.name + " " + (a.discoveryMs ?? "pending") + " ms").join(" · ")}</p>
                 <h2>Loaded JavaScript</h2>
                 <div class="sources">${[controls, ...pages].filter(Boolean).map(url =>
                     `<code>${esc(url)}</code>`).join("") || "Open a business page to load its scripts."}</div>
@@ -149,6 +146,7 @@ export function start() {
         }
 
         async function navigate() {
+            const started = performance.now();
             const signal = lifecycle.begin();
             const path = location.pathname;
             document.querySelectorAll("nav a").forEach(a => {
@@ -156,16 +154,21 @@ export function start() {
                 else a.removeAttribute("aria-current");
             });
             main.innerHTML = '<div class="skeleton" role="status">Loading workspace…</div>';
-            const service = services.find(s => s.route === path);
+            const owner = apps.find(a => path === "/work/" + a.name.toLowerCase() || path.startsWith("/work/" + a.name.toLowerCase() + "/"));
             try {
+                if (owner) await pending.get(owner);
+                if (path === "/work/settings") await Promise.all(pending.values());
+                signal.throwIfAborted();
+                const service = services.find(s => s.route === path);
                 let page: Page;
                 if (service) {
-                    if (!service.primary && !service.razorOnly) void service.refresh();
+                    if (!service.razorOnly) void service.refresh();
                     page = await loader.load(service, signal);
                 }
                 else if (admin && path === "/work/settings") page = new SettingsPage(main,apps);
                 else {
                     if (!["/", "/work/runtime"].includes(path)) throw Error("Unknown route");
+                    if (path === "/") services.filter(s => s.subscribed).forEach(s => void s.refresh());
                     const draw = path === "/" ? dashboard : runtime;
                     page = {
                         mount() { draw(); window.addEventListener("sync", draw, {signal}); },
@@ -175,6 +178,9 @@ export function start() {
                 if (signal.aborted) return page.dispose();
                 lifecycle.mount(page, signal);
                 document.title = (main.querySelector("h1")?.textContent ?? "Workspace") + " • Harbor";
+                performance.mark("workspace-mounted");
+                performance.measure("workspace-navigation",{start:started,end:performance.now()});
+                if (performance.getEntriesByName("workspace-navigation").length > 100) performance.clearMeasures("workspace-navigation");
                 window.scrollTo(0, 0);
                 main.focus({preventScroll: true});
             } catch (error) {
@@ -182,7 +188,10 @@ export function start() {
                 lifecycle.dispose();
                 console.error(error);
                 main.innerHTML = '<h1>Workspace unavailable</h1><p>Check the application host and release compatibility.</p><button>Retry</button>';
-                main.querySelector("button")!.onclick = navigate;
+                main.querySelector("button")!.onclick = () => {
+                    if (owner && failed.has(owner)) discover(owner);
+                    void navigate();
+                };
             }
         }
 
@@ -205,7 +214,30 @@ export function start() {
         }, {once:true});
         window.addEventListener("pagehide", () => apps.forEach(s => s.disconnect()));
         window.addEventListener("pageshow", e => { if (e.persisted) apps.forEach(s => s.connect()); });
-        apps.forEach(s => s.connect());
+        function discover(app: Application) {
+            if (pending.has(app)) return;
+            failed.delete(app);
+            const work = app.discover().then(() => {
+                services.push(...app.pages);
+                app.connect();
+                if (location.pathname === "/") app.pages.filter(p => p.subscribed).forEach(p => void p.refresh());
+            }).catch(() => { failed.add(app); }).finally(() => {
+                pending.delete(app);
+                drawMenu();
+                warning.hidden = failed.size === 0;
+                warning.replaceChildren();
+                for (const missing of failed) {
+                    const retry = document.createElement("button");
+                    retry.textContent = "Reconnect " + missing.name;
+                    retry.onclick = () => discover(missing);
+                    warning.append(retry);
+                }
+                sync();
+            });
+            pending.set(app,work);
+            drawMenu();
+        }
+        apps.forEach(discover);
         new NavigationManager(services, navigate).start();
     }
 }

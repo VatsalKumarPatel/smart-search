@@ -4,7 +4,8 @@ import { escapeText as esc, Service, type Item } from "./data";
 
 export class Grid implements Page {
     private controls?: Controls;
-    private editor?: Controls;
+    private editor?: import("./editor").EditorControls;
+    private editing = false;
     private life = new AbortController();
     private dialog = document.querySelector("dialog")!;
     private index = 0;
@@ -82,7 +83,17 @@ export class Grid implements Page {
         next.disabled = start + this.context.pageSize >= rows.length;
     }
 
-    private edit(row?: Item, remove = false) {
+    private async edit(row?: Item, remove = false) {
+        if (this.editing || this.dialog.open) return;
+        this.editing = true;
+        let Editor: typeof import("./editor").EditorControls | undefined;
+        if (!remove) {
+            try { Editor = (await import("./editor")).EditorControls; }
+            catch { alert("Editor unavailable. Try again."); return; }
+            finally { this.editing = false; }
+        }
+        this.editing = false;
+        if (this.life.signal.aborted) return;
         const o = this.options;
         const action = remove ? "Delete" : row ? "Edit" : "Add";
         const dialog = this.dialog;
@@ -149,7 +160,7 @@ export class Grid implements Page {
                     ? "This item changed. Close and reopen it." : "Check the fields and try again.");
                 delete form.dataset.dirty;
                 if (dialog.contains(form)) dialog.close();
-                if (!this.life.signal.aborted) await this.service.refresh();
+                if (!this.life.signal.aborted) await this.service.refresh(true);
             } catch (err) {
                 form.querySelector("p[role]")!.textContent = (err as Error).message;
                 submit.disabled = false;
@@ -161,8 +172,8 @@ export class Grid implements Page {
             form.remove();
         };
         dialog.showModal();
-        if (!remove) {
-            this.editor = new Controls(form);
+        if (Editor) {
+            this.editor = new Editor(form);
             this.editor.editor(o.money);
         }
     }

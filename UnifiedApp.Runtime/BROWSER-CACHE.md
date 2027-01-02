@@ -14,19 +14,16 @@ flowchart TD
     E -->|No| G["HTTP cache or approved host"]
     G --> H["Verify response and store copy"]
     C -->|Business page| I["Authorized MVC and context"]
-    I --> J["Current display key"]
+    I --> J["Current display key and flags"]
     J --> K{"Document memory hit?"}
     K -->|Yes| L["Apply row styles"]
-    K -->|No| M{"Worker memory hit?"}
-    M -->|Yes| L
-    M -->|No| N["GET display from owner"]
-    N --> O["Copy two booleans to memory"]
-    O --> L
+    K -->|No| L
+    L --> O["Refresh worker memory asynchronously"]
     C -->|SSE and writes| P["Direct owning service"]
     P -->|Policy change| I
 ```
 
-[Bootstrap](Client/bootstrap.ts) registers the same compiled [service worker](Client/worker/worker.ts) on each document origin. [DisplayCache](Client/runtime/DisplayCache.ts) manages the short-lived document map and worker messages. [PageLoader](Client/runtime/PageLoader.ts) requests the current context every time, then looks up the optional styling in parallel with control loading. [Application](Client/data.ts) reads direct streams. No worker forwards business calls to Platform.
+[Bootstrap](Client/bootstrap.ts) registers the same compiled [service worker](Client/worker/worker.ts) on each document origin. [DisplayCache](Client/runtime/DisplayCache.ts) manages the short-lived document map and worker messages. [PageLoader](Client/runtime/PageLoader.ts) requests the current context every time, then applies the flags from that response, without waiting for the worker. [Application](Client/data.ts) reads direct streams. No worker forwards business calls to Platform.
 
 ### Why one worker per origin
 
@@ -52,7 +49,7 @@ The application uses a service worker because it can handle static requests and 
 | Content | Where | Lifetime and invalidation |
 | --- | --- | --- |
 | Compact and striped row booleans | Current document and active worker memory | Up to 60 seconds per lookup entry, 256 keys per map. Each settings save creates a different random key. |
-| Fingerprinted bootstrap, shell, grid, optional page scripts and theme | Normal HTTP cache plus Cache Storage | Immutable URL per build. Worker retains at most 64 asset entries after cleanup. A new hash selects a new response. |
+| Fingerprinted bootstrap, shell, grid, dependency chunks, optional page scripts and themes | Normal HTTP cache plus Cache Storage | Immutable URL per build. Worker retains at most 64 asset entries after cleanup. A new hash selects a new response. |
 | Worker program | Browser registration | Root script served with no-cache. Registration uses updateViaCache none. |
 | Shell and module manifests | Network or HTTP revalidation | Keep mutable release pointers out of worker storage. |
 | Generic table | Parsed prototype in the document | Refresh to load the current release. |
@@ -68,26 +65,19 @@ sequenceDiagram
     participant M as Medical MVC
     participant B as Tab B
     A->>M: Request Records context
-    M-->>A: Authorized settings and key K1
-    A->>W: Query K1
-    W-->>A: Miss
-    A->>M: Request display flags
-    M-->>A: K1 and two booleans
-    A->>W: Store K1
+    M-->>A: Authorized settings and flags K1
+    A->>A: Render with current flags
+    A->>W: Store K1 asynchronously
     B->>M: Request Records context
-    M-->>B: Authorized settings and key K1
-    B->>W: Query K1
-    W-->>B: Return flags
+    M-->>B: Authorized settings and flags K1
+    B->>B: Render with current flags
+    B->>W: Check K1 in background
     M-->>B: SSE policy version changed
     B->>M: Reload and request context
-    M-->>B: New key K2
-    B->>W: Query K2
-    W-->>B: Miss
+    M-->>B: New flags and key K2
 ```
 
-A worker reply has a 100 ms budget. A miss uses the authorized display endpoint with a 1.5 s timeout. A key mismatch, timeout or failed display request falls back to standard spacing. If no worker controls the page, the local map and ordinary HTTP cache still work. The first visit may happen before registration finishes. Repeated display requests are possible when two cold tabs race or the worker has stopped.
-
-**Cost tradeoff.** Separating two small flags introduces a cold request after the context. This demo makes worker reuse measurable. For two booleans alone, including them directly in the required context will often be simpler and faster. Use this cache pattern for larger, independently reused, non-sensitive preferences after measuring. Hashed files already benefit from immutable HTTP caching. The worker adds explicit cache control and storage overhead. Compare cold and warm navigation before rollout.
+The context already contains the two booleans, so neither a worker timeout nor a cache miss can delay rendering. Worker memory demonstrates versioned reuse for display-only data. The browser no longer calls the separate display endpoint during navigation. That endpoint remains for compatibility. Fresh authorized context is authoritative on every page visit. This is a more economical choice for two flags than an extra fetch. Larger independent non-sensitive preferences may benefit from a worker cache; measure first.
 
 ## Asset rules and releases
 
@@ -100,8 +90,8 @@ A worker reply has a 100 ms budget. A miss uses the authorized display endpoint 
 
 Run `python verify-cache.py` on freshly started hosts. The test uses a Chromium context with two tabs, then a separate page with service workers blocked. It changes the Hospital / Medical / Records display settings. Restart Medical to reset.
 
-1. Open [Overview](http://localhost:5310). In DevTools Application, confirm the worker controls the tab. Open Records. Inspect the grid section's `data-display-source` attribute. A cold lookup should show `network`.
-2. Navigate away and back within one minute. Expect `document`. A second tab on the same origin can report `worker`. Filter Network by `/display`. Only misses require that call. The context, view and server authorization checks remain live.
+1. Open [Overview](http://localhost:5310). In DevTools Application, confirm the worker controls the tab. Open Records. Inspect the grid section's `data-display-source` attribute. A cold lookup should show `context`.
+2. Navigate away and back within one minute. Expect `document`. A second tab on the same origin reports `context` and refreshes the worker asynchronously. Network should show zero `/display` requests. The context, view and server authorization checks remain live.
 3. In **Page settings**, toggle Compact rows and save. Observe the second tab reload, acquire a new key and apply the new spacing. Inspect Cache Storage under `harbor-public-v1`. It should contain only hashed JavaScript and CSS.
 4. To reset the demo completely, close the tabs and remove the worker registration and its named cache from the five localhost origins. Reload. Stopping Platform alone tests the packaged shell fallback. It does not turn an EHR into an offline application.
 

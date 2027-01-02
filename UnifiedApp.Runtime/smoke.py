@@ -64,7 +64,7 @@ with sync_playwright() as pw:
             page.get_by_role("option", name="Processing", exact=True).click()
         page.get_by_text("Save", exact=True).click()
         expect(page.locator("dialog")).not_to_be_visible()
-        page.locator("[type=search]").fill("Smoke")
+        page.locator("main [type=search]").fill("Smoke")
         expect(page.locator("tbody")).to_contain_text("Smoke <item>")
         if title == "Payments":
             expect(page.locator("tbody")).to_contain_text("Processing")
@@ -108,7 +108,7 @@ with sync_playwright() as pw:
     expect(page.locator("tbody tr")).to_have_count(3)
     page.set_viewport_size({"width": 390, "height": 844})
     page.wait_for_function("document.documentElement.scrollWidth <= innerWidth")
-    assert traffic.count(component) == 1
+    assert traffic.count(component) == 0
     for port, (host, titles) in enumerate(modules.items(), 5311):
         solo = browser.new_page()
         solo.on("pageerror", lambda e: errors.append(str(e)))
@@ -138,10 +138,10 @@ with sync_playwright() as pw:
             expect(solo.locator(".filters .k-dropdownlist")).to_be_visible()
         # Cold standalone startup must work without even a cached Platform response.
         remote = [url for url in requests if not url.startswith(origin + "/")]
-        assert remote.count(base + "/dist/shell.json") == remote.count(component) == 1, remote
+        assert remote.count(base + "/dist/shell.json") == 1 and remote.count(component) == 0, remote
         assert len([url for url in remote if url.startswith(base + "/dist/shell-")]) == 1, remote
         assert len([url for url in remote if url.startswith(base + "/dist/theme-")]) == 1, remote
-        assert len(remote) == 4, remote
+        assert len(remote) == 3, remote
         solo.route(base + "/**", lambda route: route.abort())
         solo.reload()
         expect(solo.locator("body")).to_have_attribute("data-shell-source", "Local fallback")

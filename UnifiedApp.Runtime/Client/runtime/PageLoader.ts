@@ -29,9 +29,9 @@ export class PageLoader {
         const path = release.modules[key];
         const [module, {Grid}, attach, flags] = await Promise.all([
             path ? this.resources.loadPage(origin,path) : undefined,
-            this.resources.loadControls(origin, release.controls),
+            this.resources.loadControls(origin, release.controls, release.widgetCss),
             this.table.ready(),
-            displayFlags(service,context.displayKey,signal)
+            displayFlags(context,signal)
         ]);
         signal.throwIfAborted();
         view.root.classList.toggle("compact",flags.compact);

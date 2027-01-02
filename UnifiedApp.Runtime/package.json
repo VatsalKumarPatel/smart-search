@@ -9,11 +9,14 @@
     "start:coreapp": "node build.mjs CoreApp && dotnet run --project CoreApp",
     "start:billing": "node build.mjs Billing && dotnet run --project Billing",
     "start:medical": "node build.mjs Medical && dotnet run --project Medical",
-    "start:clinical": "node build.mjs Clinical && dotnet run --project Clinical"
+    "start:clinical": "node build.mjs Clinical && dotnet run --project Clinical",
+    "start:optimized": "npm run build:release && node start.mjs --release --warm",
+    "build:release": "tsc && tsc -p Client/worker && node build.mjs && dotnet build -c Release -m:1 -p:UseSharedCompilation=false"
   },
   "devDependencies": {
     "@types/jquery": "3.5.34",
     "esbuild": "0.28.2",
+    "sass": "1.97.3",
     "typescript": "6.0.3"
   },
   "dependencies": {

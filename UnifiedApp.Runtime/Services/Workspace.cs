@@ -104,9 +104,9 @@ public sealed class Catalog(PageDefinition[] pages, Dictionary<string,string[]> 
             _ => new Workspace(page.Key,page.Statuses,page.Money,seeds.GetValueOrDefault(page.Key) ?? []));
     public string Cursors(Persona user)
     {
-        var contexts = pages.Select(p => resolver.Resolve(user,p.Key)!).Where(c => c.Enabled && c.Access.View);
+        var contexts = pages.Select(p => (Page:p, Policy:resolver.State(user,p.Key).Menu(user.Role))).Where(c => c.Policy.Enabled && c.Policy.View);
         return JsonSerializer.Serialize(contexts.ToDictionary(c => c.Page.Key,
-            c => new { version = c.Version, cursor = stores.GetValueOrDefault(Scope(user,c.Page))?.Cursor ?? "initial" }));
+            c => new { version = c.Policy.Version, cursor = stores.GetValueOrDefault(Scope(user,c.Page))?.Cursor ?? "initial" }));
     }
 }
 

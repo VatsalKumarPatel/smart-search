@@ -19,6 +19,8 @@ The cost of moving shared UI out of NuGet is a wider failure impact. A platform 
 | Independent servers need live updates | One browser-owned stream per service in each tab | Inspect streams, reconnects, latency and connection counts |
 | Cross-app deployment dependency | Versioned artifacts and an explicit interface | Exercise compatible upgrade, incompatible manifest and rollback |
 
+[Startup performance and failure isolation](PERFORMANCE.md) explains the optimization and benchmark protocol.
+
 ## Request flow
 
 ```mermaid
@@ -29,13 +31,12 @@ sequenceDiagram
     participant M as Medical MVC
     B->>P: GET /work/billing
     P-->>B: Entry document and local bootstrap
-    B->>P: Resolve shell.json and load JS and CSS
-    B->>P: GET /ui/v1/crud-table once
-    P-->>B: Shared Razor template
+    B->>P: Load pinned shell and lightweight CSS
+    B->>B: Read shared table from release
     B->>A: POST demo session for allowed menu
     B->>M: POST demo session for allowed menu
     B->>A: Open /events and GET /api/invoices
-    B->>M: Open /events and GET /api/records
+    B->>M: Open /events independently
     B->>A: Revalidate manifest
     par Template
         B->>A: GET /views/invoices from BillingController
@@ -95,7 +96,7 @@ sequenceDiagram
     B->>P: GET /dist/shell.json
     alt Compatible Platform release
         B->>P: Import shell and load theme
-        B->>P: GET /ui/v1/crud-table
+        B->>B: Use table bundled in selected release
     else Platform unavailable
         B->>A: Import snapshot and load local theme
         B->>B: Use embedded table
@@ -126,7 +127,7 @@ The browser test blocks 5310 after bootstrap, then visits all twelve business pa
 
 Initial documents come from HomeController. The typed business fragment, manifest and authorized context load concurrently for CRUD pages. PageLoader then requests any optional extension and the shared controls bundle. A Razor-only page requests the authorized view directly.
 
-Hashed JavaScript and CSS are immutable. Business HTML, sessions, settings, API responses and streams use no-store. Platform compiles the generic Razor table, fetched once per online document. The host owns any feature-specific view update.
+Hashed JavaScript and CSS are immutable. Business HTML, sessions, settings, API responses and streams use no-store. Platform bundles the generic Razor table into the shell release. Parse it on first CRUD navigation. The host owns any feature-specific view update.
 
 ## Runtime table release matrix
 
@@ -141,7 +142,7 @@ Hashed JavaScript and CSS are immutable. Business HTML, sessions, settings, API 
 
 **Initial rollout.** Contract 6 is a breaking change. Deploy the five demo hosts together for the migration. A live deployment needs a versioned compatibility window or coordinated cutover before switching the shared release. Future compatible layout releases require only Platform.
 
-**Fallback.** Each business deployment has a generated snapshot, including the same table markup as the build-time Platform partial. Keep that partial plain HTML so it also works as a text asset. When an online shell encounters a bad table response or a 2.5-second table timeout it uses its embedded template. A fully local shell skips the remote table request. Runtime reports shell and table sources separately. An offline unified entry cannot load if Platform itself is down. Start a standalone host instead.
+**Fallback.** Each business deployment has a generated snapshot, including the same table markup as the build-time Platform partial. Keep that partial plain HTML so it also works as a text asset. The online shell bundles the current template; the fully local shell bundles the fallback snapshot. No extra table HTTP request is required. Runtime reports shell and table sources separately. An offline unified entry cannot load if Platform itself is down. Start a standalone host instead.
 
 **Trust.** A script imported from Platform executes with the business document's authority. Treat Platform as a trusted publisher, restrict deployments, and use HTTPS with approved origins and CSP outside this demo. The current localhost allowlist permits the four standalone origins. Platform receives no feature records. Release paths and template hooks are compatibility checks, not a security sandbox.
 

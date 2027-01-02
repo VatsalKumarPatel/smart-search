@@ -1,4 +1,3 @@
-@import "@progress/kendo-theme-default/dist/all.css";
 :root{font:15px/1.5 system-ui,sans-serif;color:#17283e;background:#f3f6fa;--muted:#586b80;--line:#dde5ee;--accent:#006b62}
 *{box-sizing:border-box}
 body,h1,h2,p{margin:0}

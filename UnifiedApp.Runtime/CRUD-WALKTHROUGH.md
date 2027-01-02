@@ -10,18 +10,16 @@ There are three distinct kinds of reuse. They have different deployment and memo
 
 | What is reused | When | What remains separate |
 | --- | --- | --- |
-| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) markup | Only Platform compiles it. The central shell fetches it once at startup. | Every page gets a new clone with its own field labels and statuses. |
+| [`_CrudTable.cshtml`](Platform/Views/Shared/_CrudTable.cshtml) markup | Only Platform compiles it. The selected release includes it and parses it on first CRUD navigation. | Every page gets a new clone with its own field labels and statuses. |
 | [Grid](Client/grid.ts) and [Kendo controls](Client/controls.ts) JavaScript | The document loads a shared controls bundle on first use | Each page gets a new Grid instance, its own handlers, filter state and widget references. |
 | [Workspace and ItemsController](Services/Workspace.cs) source | The business projects compile the same C# scaffolding | Each running host has its own catalog. Each collection has a separate dictionary, lock, ID sequence and revision counter. |
 
 ```mermaid
 flowchart TD
     A["Local bootstrap"] --> X{"Platform shell ready?"}
-    X -->|No| E
-    X -->|Yes| B["Fetch Platform template once"]
-    B --> C{"Compatible response in time?"}
-    C -->|Yes| D["Platform Razor markup"]
-    C -->|No| E["Bundled v1 fallback"]
+    X -->|Yes| B["Read Platform release template"]
+    B --> D["Platform Razor markup"]
+    X -->|No| E["Bundled v1 fallback"]
     D --> F["One prototype per document"]
     E --> F
     F --> G["Clone and bind field definitions"]
@@ -31,7 +29,7 @@ flowchart TD
 
 **Deployment consequence.** [Platform's controller](Platform/Controllers/ComponentsController.cs) owns the shared template. [Billing](Billing/Billing.csproj) and the other business projects have no project link to `_CrudTable.cshtml`. For compatible markup changes, deploy Platform alone. Both modes pick up the new template on the next document load. An already open document keeps its current version. See the [release exercise](README.md#prove-a-platform-only-change).
 
-**What happens without Platform?** An independent business host serves its own entry document, assets, views and data. [CrudTemplate](Client/runtime/CrudTemplate.ts) falls back to a snapshot generated from the same partial at build time if the endpoint fails or takes longer than 2.5 seconds. This also works on a first visit. Runtime identifies the source. When the shell itself falls back, it uses the snapshot immediately. It may look older until a refresh reaches Platform or the snapshot itself is updated.
+**What happens without Platform?** An independent business host serves its own entry document, assets, views and data. [CrudTemplate](Client/runtime/CrudTemplate.ts) uses the embedded copy from whichever shell release was selected. This also works on a first visit. Runtime identifies the source. It may look older until a refresh reaches Platform or the snapshot itself is updated.
 
 ## 2. Trace one invoice page from the controller to the browser
 
@@ -74,8 +72,8 @@ sequenceDiagram
     participant L as PageLoader
     participant B as Billing 5312
     participant P as Platform 5310
-    S->>P: GET /ui/v1/crud-table at startup
-    P-->>S: Generic markup stored in memory
+    S->>S: Parse shared markup on first CRUD navigation
+    S->>S: Generic markup stored in memory
     S->>S: Click Invoices
     S->>S: Dispose previous page and update history
     S->>L: Load Billing with key invoices
@@ -95,7 +93,7 @@ sequenceDiagram
     S->>S: Show rows or waiting state
 ```
 
-This diagram assumes matching builds and Billing as the first business page. The data request runs independently. Unified mode starts primary snapshots, including invoices, on application startup. Secondary pages such as Payments refresh on entry. If data arrives first, the grid draws immediately. Otherwise the waiting message remains until a sync event triggers a redraw.
+This diagram assumes matching builds and Billing as the first business page. The data request runs independently. The dashboard requests primary snapshots when each host becomes ready. A direct page requests its own snapshot. Secondary pages such as Payments refresh on entry. If data arrives first, the grid draws immediately. Otherwise the waiting message remains until a sync event triggers a redraw.
 
 | Class | Work performed on that click |
 | --- | --- |
@@ -201,7 +199,7 @@ The shared module contains reusable code. The instance contains page-specific st
 
 | Resource | Lifetime or cache rule |
 | --- | --- |
-| Platform table | One credential-free, no-store request per document. The prototype stays in memory until reload. |
+| Platform table | Embedded in the selected shell release. The prototype stays in memory until reload. |
 | Business Razor fragment | Authorized and served with no-store. |
 | Business manifest | Revalidated on page entry. |
 | Fingerprinted scripts and CSS | Immutable HTTP assets. The current document also reuses its imported modules. |

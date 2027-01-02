@@ -1,6 +1,6 @@
 # Harbor | UnifiedApp.Runtime
 
-[Three-minute presenter guide (PDF)](EHR-Demo-Explained.pdf) explains how the four applications work together, why the first visit can take longer, and what to show a non-technical audience.
+[Three-minute presenter guide (PDF)](EHR-Demo-Explained.pdf) explains the prior demo in plain language. Its timing example predates the progressive startup changes; see the current performance guide below.
 
 Can we update a shared grid, header or navigation once and still ship Billing independently? This working .NET 8 MVC example puts the shared UI in its own deployable host. Compare it with [UnifiedApp.Direct](../UnifiedApp.Direct), where CoreWeb hosts the layout and the apps reference Shared.Ui.
 
@@ -14,6 +14,8 @@ Can we update a shared grid, header or navigation once and still ship Billing in
 
 [Browser architecture and worker diagrams](BROWSER-CACHE.md) explain cross-tab display preferences and the cache for hashed JS and CSS. Try Compact rows and Striped rows under Page settings. Permissions and patient data stay out of the service worker.
 
+[Performance benchmarks and failure isolation](PERFORMANCE.md) documents startup, deferred Kendo loading, warm-up and recovery.
+
 ## Run the solution
 
 Install the .NET 8 SDK and Node.js 22 with npm. From this directory run
@@ -23,7 +25,7 @@ npm ci
 npm start
 ```
 
-Wait for all five listening messages. Open [http://localhost:5310](http://localhost:5310) using the exact hostname. Ctrl+C stops the hosts. No reverse proxy, hosts-file entries, external CDN, Kendo subscription or database setup are required.
+Wait for all five listening messages. For a warmed Release build use `npm run start:optimized` and wait for the five warm-up messages. Open [http://localhost:5310](http://localhost:5310) using the exact hostname. Ctrl+C stops the hosts. No reverse proxy, hosts-file entries, external CDN, Kendo subscription or database setup are required.
 
 ## Try the EHR scenario
 
@@ -87,7 +89,7 @@ Each MVC action passes a typed [PageDefinition](Services/PageDefinition.cs) to i
 
 1. Use the five individual launch commands above so restarting Platform does not stop the business servers. Open [unified Invoices](http://localhost:5310/work/billing) and [standalone Payments](http://localhost:5312/work/billing/payments). In both tabs, **Runtime** shows the source of the shell and CRUD template, plus the loaded JavaScript URLs.
 2. Change Harbor in [header.html](Client/layout/header.html), the Live activity heading in [right-sidebar.html](Client/layout/right-sidebar.html), or the dashboard title in [shell.ts](Client/shell.ts). Stop and restart **only** Platform with `npm run start:platform`. This builds Platform's assets without writing any business application's output.
-3. Refresh both tabs. The new UI appears in both. Inspect Network for the Platform release descriptor, fingerprinted shell module, theme and template. Navigation among business pages reuses the document and continues to call each business host directly.
+3. Refresh both tabs. The new UI appears in both. Inspect Network for the Platform release descriptor, fingerprinted shell module (including the table markup), and theme. Navigation among business pages reuses the document and continues to call each business host directly.
 4. Stop Platform. Open [standalone Team](http://localhost:5311/work/coreapp) in a fresh browser tab. Runtime shows **Local fallback**. Local navigation, Kendo, CRUD and SSE remain available. Restart Platform and refresh to receive the online release again.
 
 The four hosts share the source for the minimal entry document and launch protocol. Separate deployable copies of the generated fallback are needed for a first visit with Platform down. An old offline copy will not gain a new design until that host is republished. See the [release matrix](ARCHITECTURE.md#runtime-table-release-matrix).
@@ -112,7 +114,7 @@ python -m playwright install chromium
 python smoke.py
 ```
 
-Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. Standalone documents allow the Platform manifest, common script, stylesheet and template. Business traffic stays local.
+Set `CHROMIUM` to an installed Chromium executable if preferred. The test creates, searches, edits and deletes a row on every one of the 12 pages, checks standalone-to-unified sync and stale writes, navigates browser history, verifies the persistent header, exercises manifest failure and retry, and checks pagination, filtering and narrow-screen overflow. It opens each standalone dashboard, visits all three pages, checks Kendo rendering, reloads a deep link with Platform unavailable and rejects unexpected cross-origin requests. Standalone documents allow the Platform manifest, common script and stylesheet. Business traffic stays local.
 
 For an automated release rehearsal, stop all demo servers after building, then run `python verify-platform-release.py`. This test launches the four business processes once, replaces only Platform with a temporary build containing a visible marker, and checks the marker in both modes. It also tests all four business apps with no Platform process. The temporary copy leaves the source views untouched.
 
@@ -131,7 +133,7 @@ Run `python verify-cache.py` against a fresh demo to check display-cache hits an
 
 [Controls](Client/controls.ts) initializes real **Kendo UI Core** widgets. The shared grid uses a Kendo Button for Add and a DropDownList for filtering. Forms use TextBox, DropDownList and NumericTextBox for monetary amounts. Data rows, search, sorting and pagination use our own HTML table implementation. The commercial Telerik Grid is outside this demo.
 
-The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. When the fingerprint differs, the manager fetches the new controls from the origin of the selected shell module, including in standalone mode. Its Kendo and jQuery JavaScript dependencies load once per document. The Kendo theme is included with the initial CSS. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
+The ResourceManager dynamically imports [Grid](Client/grid.ts) on first CRUD navigation from a matching copy on the business host. When the fingerprint differs, the manager fetches the new controls from the origin of the selected shell module, including in standalone mode. Its Kendo and jQuery JavaScript dependencies load once per document. The shell uses lightweight workspace CSS; the selected Kendo widget stylesheet loads with the first grid. Editor code loads on first Add or Edit. A modal owns its own widget scope and destroys it on close. A page destroys its remaining controls on navigation.
 
 [BillingController](Billing/Controllers/BillingController.cs) demonstrates defaults declared once on MVC actions. Partner-specific labels, permissions, validators and display rules arrive through the authorized page context. The four hosts share the same implementation with separate stores and revisions.
 

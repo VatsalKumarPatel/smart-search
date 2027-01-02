@@ -51,7 +51,8 @@ class ShellLoader {
             if (typeof shell.start !== "function") throw Error("Missing shell entry");
             return () => {
                 link.media = "all";
-                document.body.dataset.shellSource = local ? "Local fallback" : "Platform";
+                document.querySelector("#initial-style")?.remove();
+                document.body.dataset.shellSource = local && document.body.dataset.host !== "Platform" ? "Local fallback" : "Platform";
                 shell.start();
             };
         };
@@ -69,7 +70,7 @@ class ShellLoader {
         const origin = document.body.dataset.host === "Platform" ? location.origin : PLATFORM_ORIGIN;
         let start;
         try {
-            start = await this.prepare(origin, false);
+            start = await this.prepare(origin, document.body.dataset.host === "Platform");
         } catch (error) {
             console.warn("Loading the bundled shell", error);
             start = await this.prepare(location.origin, true);

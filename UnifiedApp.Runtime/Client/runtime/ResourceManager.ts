@@ -7,6 +7,7 @@ type GridModule = typeof import("../grid");
 
 // Injected by esbuild. Every matching deployment carries the exact same file.
 declare const GRID_ASSET: string;
+declare const WIDGET_CSS: string;
 
 export class ResourceManager {
     private readonly scripts = new Map<string, Promise<PageModule>>();
@@ -38,12 +39,23 @@ export class ResourceManager {
         return pending;
     }
 
-    loadControls(origin: string, mirror: string): Promise<GridModule> {
+    loadControls(origin: string, mirror: string, cssMirror?: string): Promise<GridModule> {
         // One jQuery / Kendo runtime per document. During a rolling deploy the
         // shell can use its own pinned asset if the remote has a different build.
         if (!this.controls) {
-            this.controlsUrl = (mirror === GRID_ASSET ? origin : new URL(import.meta.url).origin) + GRID_ASSET;
-            this.controls = import(this.controlsUrl).catch(error => {
+            this.controlsUrl = (mirror === GRID_ASSET && cssMirror === WIDGET_CSS ? origin : new URL(import.meta.url).origin) + GRID_ASSET;
+            const url = new URL(this.controlsUrl);
+            const style = document.createElement("link");
+            style.rel = "stylesheet";
+            style.crossOrigin = "anonymous";
+            style.href = url.origin + WIDGET_CSS;
+            const styled = new Promise<void>((resolve,reject) => {
+                style.onload = () => resolve();
+                style.onerror = () => reject(Error("Widget style unavailable"));
+                document.head.append(style);
+            });
+            this.controls = Promise.all([import(this.controlsUrl),styled]).then(([module]) => module).catch(error => {
+                style.remove();
                 this.controls = undefined;
                 this.controlsUrl = "";
                 throw error;

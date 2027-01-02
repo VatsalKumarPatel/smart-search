@@ -16,18 +16,18 @@ with sync_playwright() as pw:
     page.wait_for_function("!!navigator.serviceWorker.controller")
     page.locator("#modules").get_by_text("Records",exact=True).click()
     grid = page.locator("[data-grid]")
-    expect(grid).to_have_attribute("data-display-source","network")
+    expect(grid).to_have_attribute("data-display-source","context")
     page.locator("nav").get_by_text("Overview",exact=True).click()
     page.locator("#modules").get_by_text("Records",exact=True).click()
     expect(grid).to_have_attribute("data-display-source","document")
-    assert requests.count(medical + "/api/records/display") == 1
+    assert requests.count(medical + "/api/records/display") == 0
     assert requests.count(medical + "/api/records/context") == 2
 
     other = context.new_page()
     traffic = []
     other.on("request",lambda r: traffic.append(r.url))
     other.goto(base+"/work/medical")
-    expect(other.locator("[data-grid]")).to_have_attribute("data-display-source","worker")
+    expect(other.locator("[data-grid]")).to_have_attribute("data-display-source","context")
     assert not any(url.endswith("/display") for url in traffic)
     expect(other.locator("tbody tr").first).to_be_visible()
     urls = other.evaluate("""async () => (await (await caches.open('harbor-public-v1')).keys()).map(r=>r.url)""")
@@ -42,7 +42,7 @@ with sync_playwright() as pw:
     other.reload()
     expect(other.locator("tbody tr").first).to_be_visible()
     assert any(r.get("fromServiceWorker") and "/grid-" in r["url"] for r in hits)
-    print("Document hit, worker hit across tabs and fingerprinted asset responses passed")
+    print("Document hit, fresh context across tabs and fingerprinted asset responses passed")
 
     api = context.request
     token = api.post(medical+"/demo/session",data=dict(role="Administrator",partner="Hospital",patient="P001")).json()["token"]
@@ -53,11 +53,11 @@ with sync_playwright() as pw:
     assert api.put(url,headers=headers,data=config).ok
     expect(page.locator("[data-grid].compact")).to_be_visible()
     expect(other.locator("[data-grid].compact")).to_be_visible()
-    assert sum(u.endswith("/display") for u in requests+traffic) >= 2
+    assert not any(u.endswith("/display") for u in requests+traffic)
     context.close()
     plain = browser.new_page(service_workers="block")
     plain.goto(medical+"/work/medical")
     expect(plain.locator("[data-grid].compact")).to_be_visible()
-    expect(plain.locator("[data-grid]")).to_have_attribute("data-display-source","network")
+    expect(plain.locator("[data-grid]")).to_have_attribute("data-display-source","context")
     print("SSE invalidation, fresh display settings and worker-disabled fallback passed")
     browser.close()

@@ -22,6 +22,7 @@ export class Service {
     online = false;
     ready = false;
     private cursor = "";
+    private announced = "";
     private pending?: AbortController;
     readonly endpoint: string;
 
@@ -40,22 +41,27 @@ export class Service {
     get key() { return this.label.toLowerCase(); }
 
     get subscribed() {
-        return !this.razorOnly && (this.primary || location.pathname === this.route || (document.body.dataset.host !== "Platform" && this.app.pages.indexOf(this) < 4));
+        return !this.razorOnly && (location.pathname === this.route || (location.pathname === "/" && (this.primary || (document.body.dataset.host !== "Platform" && this.app.pages.indexOf(this) < 4))));
     }
 
     receive(cursor?: string) {
         this.online = !!cursor;
+        if (cursor) this.announced = cursor;
         if (this.subscribed && cursor && cursor !== this.cursor) void this.refresh();
     }
 
     disconnect() {
         this.pending?.abort();
+        this.pending = undefined;
         this.online = false;
     }
 
-    async refresh() {
-        this.pending?.abort();
+    async refresh(force = false) {
+        if (this.pending && !force) return;
+        if (force) this.pending?.abort();
         const request = this.pending = new AbortController();
+        const announcedAtStart = this.announced;
+        let completed = false;
         try {
             const res = await this.app.request(this.endpoint, {signal: request.signal});
             if (!res.ok) throw Error();
@@ -65,12 +71,19 @@ export class Service {
             this.rows = snapshot.rows;
             this.cursor = snapshot.cursor;
             this.ready = true;
+            completed = true;
             this.notify(changed ? `${this.label} synced · ${this.rows.length} items` : undefined);
         } catch {
             if (!request.signal.aborted) {
                 this.rows = [];
                 this.ready = false;
                 this.notify();
+            }
+        } finally {
+            if (this.pending === request) {
+                this.pending = undefined;
+                if (completed && this.subscribed && this.announced !== announcedAtStart &&
+                    this.announced !== this.cursor) void this.refresh();
             }
         }
     }
@@ -93,13 +106,16 @@ export class Application {
 
     get href() { return this.pages[0]?.href ?? this.origin; }
 
+    discoveryMs?: number;
     async discover() {
+        const started = performance.now();
         const response = await fetch(this.origin + "/demo/session", {
             method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(profile),
             signal:AbortSignal.timeout(5000)
         });
         if (!response.ok) throw Error("Session unavailable");
         const result = await response.json();
+        this.discoveryMs = Math.round(performance.now()-started);
         this.token = result.token;
         this.menu = result.pages;
         this.pages = this.menu.filter(p => p.enabled).map(p =>
@@ -158,6 +174,7 @@ export class Application {
 
     connect() {
         if (!this.token) return;
+        this.source?.abort();
         this.source = new AbortController();
         void this.stream(this.source.signal);
     }

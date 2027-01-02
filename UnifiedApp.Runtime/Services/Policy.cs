@@ -47,7 +47,7 @@ public record PartnerConfig(bool Enabled, bool AllowDelete, int PageSize, bool C
 public record Settings(int Version, PartnerConfig PartnerConfigs, Dictionary<string, Access> SecurityMatrix,
     string Name, string Detail, Field[] DataDictionary);
 public record PageContext(PageDefinition Page, int Version, bool Enabled, Access Access,
-    int PageSize, Field[] Fields, string DisplayKey);
+    int PageSize, Field[] Fields, string DisplayKey, bool Compact, bool Striped);
 
 // One lock per synthetic partner/page protects version checks, updates and reads.
 public sealed class PolicyState(Settings initial)
@@ -55,6 +55,11 @@ public sealed class PolicyState(Settings initial)
     public Settings Settings { get; private set; } = initial;
     string displayKey = Guid.NewGuid().ToString("N");
     readonly Dictionary<string, PageContext> effective = new();
+    public (bool Enabled, bool View, int Version) Menu(string role)
+    {
+        lock (this) return (Settings.PartnerConfigs.Enabled,
+            role == "Administrator" || Settings.SecurityMatrix[role].View, Settings.Version);
+    }
     public PageContext Resolve(PageDefinition page, string role)
     {
         lock (this)
@@ -66,7 +71,7 @@ public sealed class PolicyState(Settings initial)
             a = a with { Delete = a.Delete && config.AllowDelete, Create = a.Create && a.Detail == "write" };
             return effective[role] = new(page with { Name = s.Name, Detail = a.Detail == "hidden" ? "" : s.Detail },
                 s.Version, config.Enabled, a, config.PageSize,
-                s.DataDictionary.Where(f => f.Visible).OrderBy(f => f.Order).ToArray(), displayKey);
+                s.DataDictionary.Where(f => f.Visible).OrderBy(f => f.Order).ToArray(), displayKey, config.Compact, config.Striped);
         }
     }
 
@@ -140,9 +145,9 @@ public sealed class ConfigurationController(DemoSessions sessions, PageDefinitio
     {
         Response.Headers.CacheControl = "no-store";
         if (sessions.Issue(profile) is not { } token) return BadRequest();
-        var entries = pages.Select(p => resolver.Resolve(profile,p.Key)!)
-            .Where(c => profile.Role == "Administrator" || c.Enabled && c.Access.View)
-            .Select(c => new { c.Page.Key, c.Page.Title, c.Page.Primary, c.Page.RazorOnly, focus = c.Page.Statuses[0], c.Enabled, c.Version });
+        var entries = pages.Select(p => (Page:p, Policy:resolver.State(profile,p.Key).Menu(profile.Role)))
+            .Where(c => profile.Role == "Administrator" || c.Policy.Enabled && c.Policy.View)
+            .Select(c => new { c.Page.Key, c.Page.Title, c.Page.Primary, c.Page.RazorOnly, focus = c.Page.Statuses[0], c.Policy.Enabled, c.Policy.Version });
         return Ok(new { token, pages = entries });
     }
 
